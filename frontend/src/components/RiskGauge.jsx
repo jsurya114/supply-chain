@@ -2,11 +2,12 @@
 // The colour follows the label: Low green, Medium amber, High orange, Critical red.
 import { PolarAngleAxis, RadialBar, RadialBarChart } from 'recharts'
 
+// Colours come from theme.css (the old gauge is replaced by the new SVG Gauge in Step D).
 const LABEL_COLORS = {
-  Low: '#2e7d32',
-  Medium: '#b26a00',
-  High: '#d84315',
-  Critical: '#b71c1c',
+  Low: 'var(--color-low)',
+  Medium: 'var(--color-medium)',
+  High: 'var(--color-high)',
+  Critical: 'var(--color-critical)',
 }
 
 export default function RiskGauge({ score, label }) {
@@ -17,7 +18,7 @@ export default function RiskGauge({ score, label }) {
       <RadialBarChart width={300} height={165} cx={150} cy={150} innerRadius={100} outerRadius={140}
         barSize={26} startAngle={180} endAngle={0} data={data}>
         <PolarAngleAxis type="number" domain={[0, 100]} tick={false} axisLine={false} />
-        <RadialBar dataKey="value" background={{ fill: '#e6e9ee' }} cornerRadius={13} />
+        <RadialBar dataKey="value" background={{ fill: 'var(--color-border)' }} cornerRadius={13} />
       </RadialBarChart>
       <div className="gauge-reading">
         <span className="gauge-score">{score}</span>

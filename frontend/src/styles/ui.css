@@ -1,0 +1,197 @@
+/* ui.css: styles for the reusable components in components/ui/.
+   Every colour, size and speed comes from a variable in theme.css. Class names start
+   with "ui-" so they can never clash with page-level styles. */
+
+/* ---------- Layout helper ---------- */
+.ui-container {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-3);
+}
+
+/* ---------- Button ---------- */
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+.ui-button--primary { background: var(--color-accent); color: var(--color-on-accent); }
+.ui-button--primary:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-accent); }
+.ui-button--secondary { background: transparent; color: var(--color-text); border-color: var(--color-border); }
+.ui-button--secondary:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); border-color: var(--color-muted); }
+.ui-button--ghost { background: transparent; color: var(--color-muted); }
+.ui-button--ghost:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); }
+.ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-button[aria-busy='true'] { cursor: progress; }
+
+.ui-spinner { animation: ui-spin 0.9s linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Icon button ---------- */
+.ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.ui-icon-button:hover { background: var(--color-hover); color: var(--color-text); }
+
+/* ---------- Card ---------- */
+.ui-card {
+  background: var(--color-card);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+  padding: var(--space-3);
+}
+.ui-card-header { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
+.ui-card-icon { color: var(--color-accent); flex: none; }
+.ui-card-title { font-size: var(--text-heading); }
+.ui-card-actions { margin-left: auto; }
+
+/* ---------- Badge ---------- */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+/* Severity pills are OUTLINED (coloured border, icon and text on the plain card, no fill).
+   Why: Critical red is 4.5:1 on the card but only 4.0:1 on its own tinted fill, which is
+   too low for small text. Outlined pills pass the contrast check for all four levels. */
+.ui-badge--critical { color: var(--color-critical); }
+.ui-badge--high { color: var(--color-high); }
+.ui-badge--medium { color: var(--color-medium); }
+.ui-badge--low { color: var(--color-low); }
+.ui-badge--unknown, .ui-badge--neutral { color: var(--color-muted); background: var(--color-hover); }
+.ui-badge--accent { color: var(--color-accent); background: var(--color-accent-tint); }
+
+/* ---------- Input ---------- */
+.ui-field { display: grid; align-content: start; gap: var(--space-1); } /* start: never stretch the input to match a taller neighbour */
+.ui-label { font-size: var(--text-small); font-weight: 600; }
+.ui-input {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.ui-input::placeholder { color: var(--color-muted); }
+.ui-input:hover:not(:disabled) { border-color: var(--color-muted); }
+.ui-input:focus-visible { border-color: var(--color-accent); }
+.ui-input[aria-invalid='true'] { border-color: var(--color-critical); }
+.ui-input:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-field-hint { font-size: var(--text-small); color: var(--color-muted); }
+.ui-field-error { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-critical); }
+
+/* ---------- Logo ---------- */
+.ui-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--color-accent); }
+.ui-logo-name { font-weight: 700; font-size: 1.05rem; color: var(--color-text); letter-spacing: -0.01em; }
+
+/* ---------- Gauge ---------- */
+.ui-gauge { margin: 0; width: 100%; max-width: 320px; }
+.ui-gauge svg { display: block; width: 100%; height: auto; }
+.ui-gauge-track { fill: none; stroke: var(--color-border); }
+.ui-gauge-value {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--motion-slow) var(--motion-ease);
+}
+.ui-gauge-tick { stroke: var(--color-card); stroke-width: 3; }
+.ui-gauge-score {
+  fill: var(--color-text);
+  font-size: 44px;
+  font-weight: 700;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+.ui-gauge-label { font-size: 13px; font-weight: 600; text-anchor: middle; }
+.ui-gauge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-half) var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+.ui-gauge-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ui-gauge-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ---------- Navbar ---------- */
+.ui-navbar { background: var(--color-card); border-bottom: var(--border); }
+.ui-navbar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-3);
+  min-height: 64px;
+}
+.ui-navbar-brand { text-decoration: none; }
+.ui-navbar-links { display: flex; gap: var(--space-1); margin-right: auto; }
+.ui-navbar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.ui-navbar-link:hover { background: var(--color-hover); color: var(--color-text); }
+.ui-navbar-link[aria-current='page'] { color: var(--color-accent); background: var(--color-accent-tint); }
+.ui-navbar-user { display: flex; align-items: center; gap: var(--space-2); }
+.ui-navbar-name { display: inline-flex; align-items: center; gap: 6px; color: var(--color-muted); max-width: 180px; }
+.ui-navbar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* On phones the logo name and the user's name make way for the buttons. */
+@media (max-width: 640px) {
+  .ui-navbar-inner { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+  .ui-logo-name, .ui-navbar-name { display: none; }
+}
+
+/* ---------- Design preview page (temporary, used only by /design) ---------- */
+.design-page { display: grid; gap: var(--space-3); }
+.design-intro { display: grid; gap: var(--space-1); }
+.design-label { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-label); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); }
+.design-label:first-child { margin-top: 0; }
+.design-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.design-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+.design-swatch { display: grid; grid-template-columns: 24px 1fr; align-items: center; column-gap: var(--space-1); margin-bottom: var(--space-1); }
+.design-swatch-color { grid-row: span 2; width: 24px; height: 24px; border-radius: 6px; border: var(--border); }
+.design-inputs { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
+.design-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); justify-items: center; }
+.design-big-number { font-size: var(--text-number); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }

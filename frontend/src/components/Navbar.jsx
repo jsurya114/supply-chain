@@ -1,6 +1,10 @@
-// Navbar.jsx: top bar with the app name, a New Scan link, the user's name and Logout.
-import { Link, useNavigate } from 'react-router-dom'
+// Navbar.jsx: the top bar. Logo (links home), page links, the user's name and a Logout button.
+// If nobody is signed in (for example on the design preview page) it shows a Sign in button instead.
+import { LogOut, ScanSearch, User } from 'lucide-react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
+import Button from './ui/Button'
+import Logo from './ui/Logo'
 
 export default function Navbar() {
   const { user, logout } = useAuth()
@@ -12,18 +16,36 @@ export default function Navbar() {
   }
 
   return (
-    <header className="navbar">
-      <Link to="/" className="navbar-brand">
-        Supply Chain Analysis
-      </Link>
-      <nav className="navbar-links" aria-label="Main">
-        <Link to="/">New scan</Link>
-      </nav>
-      <div className="navbar-user">
-        <span>{user.name}</span>
-        <button type="button" className="button button-secondary" onClick={handleLogout}>
-          Log out
-        </button>
+    <header className="ui-navbar">
+      <div className="ui-navbar-inner">
+        <Link to="/" className="ui-navbar-brand" aria-label="Home">
+          <Logo />
+        </Link>
+
+        <nav className="ui-navbar-links" aria-label="Main">
+          <NavLink to="/" end className="ui-navbar-link">
+            <ScanSearch size={18} aria-hidden="true" />
+            New scan
+          </NavLink>
+        </nav>
+
+        <div className="ui-navbar-user">
+          {user ? (
+            <>
+              <span className="ui-navbar-name">
+                <User size={18} aria-hidden="true" />
+                <span>{user.name}</span>
+              </span>
+              <Button variant="secondary" icon={LogOut} onClick={handleLogout}>
+                Log out
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" to="/login">
+              Sign in
+            </Button>
+          )}
+        </div>
       </div>
     </header>
   )
