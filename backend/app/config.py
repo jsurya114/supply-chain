@@ -62,3 +62,6 @@ CVSS_SEVERITY_BANDS = [(9.0, "Critical"), (7.0, "High"), (4.0, "Medium"), (0.1, 
 # Some OSV records give only a word like "HIGH", no numeric vector. We turn the
 # word into the middle of its CVSS band and mark the score as an estimate.
 SEVERITY_WORD_TO_ESTIMATED_SCORE = {"LOW": 2.0, "MODERATE": 5.5, "MEDIUM": 5.5, "HIGH": 8.0, "CRITICAL": 9.5}
+
+# --- EPSS (Step 3) ---
+EPSS_BATCH_SIZE = 100  # CVE ids per request; keeps the web address short enough

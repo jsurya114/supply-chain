@@ -57,6 +57,7 @@ class Vulnerability:
     cvss_is_estimated: bool      # True if we only had a word like "HIGH", not a vector
     severity_label: str          # Critical / High / Medium / Low / Unknown
     fixed_version: str | None    # first version that removes the problem, if known
+    epss_score: float | None = None  # 0-1 chance of real-world exploitation; filled in by Step 3
 
     @property
     def cve_ids(self) -> list[str]:

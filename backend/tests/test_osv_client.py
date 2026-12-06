@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from app.vulnerabilities import osv_client
+from app.vulnerabilities import http_retry, osv_client
 from app.vulnerabilities.errors import VulnerabilityLookupError
 
 
@@ -11,7 +11,7 @@ from app.vulnerabilities.errors import VulnerabilityLookupError
 def no_waiting(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Skip the real sleeping between retries, but remember how long we WOULD have waited."""
     waits: list[float] = []
-    monkeypatch.setattr(osv_client.time, "sleep", waits.append)
+    monkeypatch.setattr(http_retry.time, "sleep", waits.append)
     return waits
 
 
@@ -96,6 +96,6 @@ def test_non_json_answer_is_rejected() -> None:
 
 
 def test_wait_time_is_capped() -> None:
-    assert osv_client.choose_wait_seconds(1.0, "999") == 10.0
-    assert osv_client.choose_wait_seconds(2.0, None) == 2.0
-    assert osv_client.choose_wait_seconds(2.0, "soon") == 2.0
+    assert http_retry.choose_wait_seconds(1.0, "999") == 10.0
+    assert http_retry.choose_wait_seconds(2.0, None) == 2.0
+    assert http_retry.choose_wait_seconds(2.0, "soon") == 2.0
