@@ -2,6 +2,10 @@
 # Why one file: when we tune the scoring weights later we change them here only.
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()  # reads backend/.env so secrets stay out of the code
+
 # --- External data sources ---
 OSV_QUERY_BATCH_URL = "https://api.osv.dev/v1/querybatch"
 OSV_VULN_URL = "https://api.osv.dev/v1/vulns/{vuln_id}"
@@ -22,7 +26,7 @@ RISK_LABELS = [
 ]
 
 # --- Database ---
-DATABASE_URL = "sqlite:///./supply_chain.db"
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./supply_chain.db")
 
 # --- Authentication (used from Step 6) ---
 # The secret that signs login tokens. It comes from the environment, never from code.
@@ -78,3 +82,24 @@ PROJECT_RISKY_SHARE_MAX_BONUS = 10
 FIX_BONUS_PER_DEPENDENT = 3        # points for each other package that needs it...
 FIX_MAX_DEPENDENTS_COUNTED = 5     # ...counted up to this many
 FIX_BONUS_BY_DEPTH = {1: 5, 2: 3, 3: 1}  # depth 1 = a direct dependency
+
+# --- Scan API and ingestion (Step 5) ---
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024        # lockfiles for big projects can be a few MB
+ALLOWED_UPLOAD_FILENAMES = ["package.json", "package-lock.json"]
+GITHUB_CLONE_TIMEOUT_SECONDS = 60
+# Only plain https://github.com/<owner>/<repo> links are accepted. Nothing else
+# (other hosts, ssh, file://, extra paths) so the server cannot be pointed elsewhere.
+GITHUB_URL_PATTERN = r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+
+# Scan status values stored in the database.
+STATUS_QUEUED = "queued"
+STATUS_RUNNING = "running"
+STATUS_COMPLETED = "completed"
+STATUS_FAILED = "failed"
+
+# The stages the New Scan page shows as progress, in order.
+STAGE_FETCHING_REPOSITORY = "fetching_repository"
+STAGE_READING_DEPENDENCIES = "reading_dependencies"
+STAGE_CHECKING_VULNERABILITIES = "checking_vulnerabilities"
+STAGE_SCORING = "scoring"
+STAGE_DONE = "done"

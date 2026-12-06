@@ -1,9 +1,23 @@
-# main.py: the FastAPI app and its routes.
-# For Step 0 it only has a health check so we can prove the server runs.
-# The scan endpoints are added in Step 5.
+# main.py: the FastAPI app. It creates the database tables on start-up and
+# plugs in the scan routes. Authentication (Step 6) will protect those routes.
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
 from fastapi import FastAPI
 
-app = FastAPI(title="Supply Chain Attack Analysis API")
+from app.database import create_tables
+from app.scan_routes import router as scan_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Run once when the server starts: make sure the database tables exist."""
+    create_tables()
+    yield
+
+
+app = FastAPI(title="Supply Chain Attack Analysis API", lifespan=lifespan)
+app.include_router(scan_router)
 
 
 @app.get("/api/health")

@@ -1,0 +1,80 @@
+# scan_routes.py: the three scan endpoints (Part 1).
+#   POST /api/scan          upload package.json or package-lock.json
+#   POST /api/scan/github   scan a public GitHub repository
+#   GET  /api/scan/{id}     scan status and, once finished, the full result
+# Both POSTs return a scan id at once; the scan runs in the background and the
+# dashboard polls the GET endpoint. (Step 6 will require a login token on all three.)
+from typing import Iterator
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from app import scan_repository
+from app.config import MAX_UPLOAD_BYTES, STATUS_QUEUED
+from app.database import connect
+from app.ingestion.errors import IngestionError
+from app.ingestion.file_upload import read_uploaded_file
+from app.ingestion.github_fetcher import validate_github_url
+from app.scan_runner import run_scan
+
+router = APIRouter(prefix="/api")
+
+
+class GithubScanRequest(BaseModel):
+    """Body of POST /api/scan/github. Example: {"url": "https://github.com/lodash/lodash"}"""
+
+    url: str
+
+
+def get_db() -> Iterator:
+    """Give each request its own database connection and close it afterwards."""
+    connection = connect()
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@router.post("/scan", status_code=202)
+def scan_uploaded_file(file: UploadFile, background_tasks: BackgroundTasks, connection=Depends(get_db)) -> dict:
+    """Start a scan from an uploaded package.json or package-lock.json.
+
+    Returns: {"scan_id": 1, "status": "queued"}. Bad files get a 400 with a clear message.
+    """
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)  # read one byte extra to detect "too big"
+    try:
+        dependency_files = read_uploaded_file(file.filename, content)
+    except IngestionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    scan_id = scan_repository.create_scan(connection, source=file.filename or "upload")
+    background_tasks.add_task(run_scan, scan_id, uploaded_files=dependency_files)
+    return {"scan_id": scan_id, "status": STATUS_QUEUED}
+
+
+@router.post("/scan/github", status_code=202)
+def scan_github_repository(
+    request: GithubScanRequest, background_tasks: BackgroundTasks, connection=Depends(get_db)
+) -> dict:
+    """Start a scan from a public GitHub link.
+
+    The link is checked now (bad link -> 400). The download happens in the background,
+    and a missing package.json or failed download is reported on the scan itself.
+    """
+    try:
+        clean_url = validate_github_url(request.url)
+    except IngestionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    scan_id = scan_repository.create_scan(connection, source=clean_url)
+    background_tasks.add_task(run_scan, scan_id, github_url=clean_url)
+    return {"scan_id": scan_id, "status": STATUS_QUEUED}
+
+
+@router.get("/scan/{scan_id}")
+def get_scan_result(scan_id: int, connection=Depends(get_db)) -> dict:
+    """Return the scan's status, and the full results once it has completed."""
+    scan = scan_repository.get_scan(connection, scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    return scan
