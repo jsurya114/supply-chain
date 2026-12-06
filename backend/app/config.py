@@ -65,3 +65,16 @@ SEVERITY_WORD_TO_ESTIMATED_SCORE = {"LOW": 2.0, "MODERATE": 5.5, "MEDIUM": 5.5, 
 
 # --- EPSS (Step 3) ---
 EPSS_BATCH_SIZE = 100  # CVE ids per request; keeps the web address short enough
+
+# --- Risk scoring and fixes (Step 4) ---
+# A package scoring at least this is counted as "risky" for the project bonus.
+RISKY_PACKAGE_SCORE_THRESHOLD = 30
+# The project score is the worst package score plus up to this many extra points,
+# scaled by the share of risky packages. Small on purpose: one critical package
+# must still decide the result.
+PROJECT_RISKY_SHARE_MAX_BONUS = 10
+
+# Fix ordering = package risk score + bonuses for being widely used and near the top.
+FIX_BONUS_PER_DEPENDENT = 3        # points for each other package that needs it...
+FIX_MAX_DEPENDENTS_COUNTED = 5     # ...counted up to this many
+FIX_BONUS_BY_DEPTH = {1: 5, 2: 3, 3: 1}  # depth 1 = a direct dependency

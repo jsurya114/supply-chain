@@ -67,3 +67,53 @@ class Vulnerability:
         """
         every_id = [self.id, *self.aliases]
         return sorted({one_id for one_id in every_id if one_id.startswith("CVE-")})
+
+
+@dataclass
+class PackageRisk:
+    """The risk grade of one package, with the numbers behind it (so it is explainable).
+
+    Example: PackageRisk(name="lodash", version="4.17.15", score=57, label="Medium",
+             highest_cvss=8.1, highest_epss=0.2061, vulnerability_count=5, ...)
+    """
+
+    key: str                    # "lodash@4.17.15"
+    name: str
+    version: str
+    is_direct: bool
+    score: int                  # 0-100
+    label: str                  # Low / Medium / High / Critical
+    highest_cvss: float | None  # worst severity among its vulnerabilities (0-10)
+    highest_epss: float | None  # highest exploit chance among its vulnerabilities (0-1)
+    vulnerability_count: int
+    introduced_via: list[str]   # how it got in: ["express@4.17.1", "accepts@1.3.7"]; direct = just itself
+
+
+@dataclass
+class FixSuggestion:
+    """One recommended action, e.g. "Upgrade lodash from 4.17.15 to 4.17.21"."""
+
+    package_name: str
+    current_version: str
+    fixed_version: str | None        # None when no fix has been published
+    action: str                      # the sentence shown to the user
+    is_direct: bool
+    introduced_via: list[str]
+    vulnerability_ids: list[str]     # problems this upgrade removes
+    unfixed_vulnerability_ids: list[str]  # problems that stay even after upgrading
+    risk_score: int
+    priority: float                  # higher = do it first
+
+
+@dataclass
+class RiskReport:
+    """Everything the dashboard's summary, gauge and fix panel need."""
+
+    project_name: str
+    project_score: int
+    project_label: str
+    total_packages: int
+    vulnerable_packages: int
+    critical_issues: int             # count of Critical vulnerabilities
+    package_risks: list[PackageRisk] = field(default_factory=list)  # worst first
+    fixes: list[FixSuggestion] = field(default_factory=list)        # do first, first
