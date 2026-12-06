@@ -28,3 +28,10 @@ export function formatChain(chain) {
 export function isGithubSource(source) {
   return typeof source === 'string' && source.startsWith('https://')
 }
+
+// 1234567 -> "1.2 MB", 340000 -> "332 KB". Used to show the size of the chosen file.
+export function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

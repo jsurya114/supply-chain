@@ -24,20 +24,6 @@
 .form-error { border: 1px solid var(--color-critical); padding: var(--space-1) var(--space-2); border-radius: var(--radius); }
 .notice { background: var(--color-medium-tint); border: 1px solid var(--color-medium); padding: var(--space-1) var(--space-2); border-radius: var(--radius); margin: 0 0 var(--space-2); }
 
-.scan-form { max-width: 640px; }
-.tabs { display: flex; gap: var(--space-half); margin-bottom: var(--space-2); border-bottom: var(--border); }
-.tab { background: none; border: none; border-bottom: 3px solid transparent; padding: var(--space-1) var(--space-2); font: inherit; font-weight: 600; color: var(--color-muted); cursor: pointer; }
-.tab[aria-selected='true'] { color: var(--color-accent); border-bottom-color: var(--color-accent); }
-
-.progress-card { max-width: 640px; }
-.progress-steps { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-1); }
-.progress-step { display: flex; align-items: center; gap: var(--space-2); color: var(--color-muted); }
-.progress-marker { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--color-border); font-size: var(--text-small); font-weight: 700; }
-.progress-done { color: var(--color-low); }
-.progress-done .progress-marker { background: var(--color-low); border-color: var(--color-low); color: var(--color-on-accent); }
-.progress-active { color: var(--color-text); font-weight: 600; }
-.progress-active .progress-marker { border-color: var(--color-accent); color: var(--color-accent); }
-
 .results-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); flex-wrap: wrap; }
 .results-header p { overflow-wrap: anywhere; }
 .results-top { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--space-3); align-items: stretch; }
