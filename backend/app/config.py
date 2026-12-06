@@ -108,3 +108,15 @@ STAGE_READING_DEPENDENCIES = "reading_dependencies"
 STAGE_CHECKING_VULNERABILITIES = "checking_vulnerabilities"
 STAGE_SCORING = "scoring"
 STAGE_DONE = "done"
+
+# --- Text patterns (regular expressions) ---
+# npm package name: lowercase letters, digits, - . _ ~ and an optional @scope/ prefix.
+PACKAGE_NAME_REGEX = r"^(@[a-z0-9\-~][a-z0-9\-._~]*/)?[a-z0-9\-~][a-z0-9\-._~]*$"
+# A registry version, range or tag only: letters, digits and . - + * ^ ~ < > = | and spaces.
+# No ":" "/" "@" "#", which rules out git, http, file, link, npm: aliases and GitHub "user/repo".
+VERSION_RANGE_REGEX = r"^[A-Za-z0-9.\-+*^~<>=| ]*$"
+# A version number such as 4.17.15, 1.0.0-beta.2 or 0 (used to compare versions).
+NPM_VERSION_REGEX = r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.\-]+))?(?:\+.*)?$"
+EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+# Folder that holds installed packages inside a lockfile path.
+NODE_MODULES_FOLDER = "node_modules/"

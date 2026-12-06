@@ -19,7 +19,7 @@ export default function Results() {
       <main className="page">
         {errorMessage && (
           <div className="card" role="alert">
-            <h1>Scan not found</h1>
+            <h1>Could not load this scan</h1>
             <p className="form-error">{errorMessage}</p>
             <Link to="/" className="button">Start a new scan</Link>
           </div>

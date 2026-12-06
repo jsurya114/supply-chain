@@ -4,7 +4,7 @@ import re
 from app import config
 from app.auth.errors import AuthValidationError
 
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_PATTERN = re.compile(config.EMAIL_REGEX)
 
 
 def normalize_email(email: str) -> str:

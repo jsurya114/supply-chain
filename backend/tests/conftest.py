@@ -8,7 +8,7 @@ import pytest
 from app import config
 from app.database import create_tables
 
-TEST_JWT_SECRET = "test-only-secret-" + "x" * 40
+TEST_JWT_SECRET = "test-only-secret-" + "x" * 60  # 75 bytes: long enough for every JWT algorithm
 
 
 @pytest.fixture(autouse=True)

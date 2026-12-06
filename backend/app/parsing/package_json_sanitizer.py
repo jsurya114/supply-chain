@@ -8,17 +8,12 @@
 import json
 import re
 
-from app.config import NPM_ALLOWED_DEPENDENCY_FIELDS
+from app.config import NPM_ALLOWED_DEPENDENCY_FIELDS, PACKAGE_NAME_REGEX, VERSION_RANGE_REGEX
 from app.parsing.errors import DependencyParseError
 from app.parsing.json_loader import load_json_object
 
-# Package names: lowercase letters, digits, - . _ ~ and an optional @scope/ prefix.
-PACKAGE_NAME_PATTERN = re.compile(r"^(@[a-z0-9\-~][a-z0-9\-._~]*/)?[a-z0-9\-~][a-z0-9\-._~]*$")
-
-# Registry versions and ranges only: digits, letters (for tags like "latest"),
-# and the range symbols . - + * ^ ~ < > = | and spaces. No ":" "/" "@" "#" at all,
-# which rules out git, http, file, link, npm: aliases and GitHub "user/repo".
-VERSION_RANGE_PATTERN = re.compile(r"^[A-Za-z0-9.\-+*^~<>=| ]*$")
+PACKAGE_NAME_PATTERN = re.compile(PACKAGE_NAME_REGEX)
+VERSION_RANGE_PATTERN = re.compile(VERSION_RANGE_REGEX)
 
 
 def is_plain_registry_version(version_range: object) -> bool:

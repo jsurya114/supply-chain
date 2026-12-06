@@ -7,12 +7,10 @@
 # one found by walking UP the folders (like Node's own lookup).
 from typing import Any
 
-from app.config import PACKAGE_DEPENDENCY_FIELDS, ROOT_DEPENDENCY_FIELDS, ROOT_NODE_NAME
+from app.config import NODE_MODULES_FOLDER, PACKAGE_DEPENDENCY_FIELDS, ROOT_DEPENDENCY_FIELDS, ROOT_NODE_NAME
 from app.models import DependencyResult, Package
 from app.parsing.errors import DependencyParseError
 from app.parsing.json_loader import load_json_object
-
-NODE_MODULES_FOLDER = "node_modules/"
 
 
 def find_installed_path(parent_path: str, dependency_name: str, lock_packages: dict[str, Any]) -> str | None:
@@ -102,12 +100,28 @@ def parse_package_lock(lockfile_text: str, fallback_package_json: dict[str, Any]
              tree={"(project)": ["lodash@4.17.15"], "lodash@4.17.15": []}.
     """
     lockfile, lock_packages = load_lock_packages(lockfile_text)
-
     root_entry = lock_packages.get("") or fallback_package_json or {}
     project_name = str(root_entry.get("name") or lockfile.get("name") or "unnamed-project")
 
-    # Step 1: give each installed folder its "name@version" identity.
-    # Link entries (workspaces) have no version of their own, so they are skipped.
+    key_by_path, name_and_version_by_key = identify_installed_packages(lock_packages)
+    tree, direct_keys = build_dependency_tree(root_entry, lock_packages, key_by_path)
+
+    packages = [
+        Package(name=name, version=version, is_direct=key in direct_keys)
+        for key, (name, version) in name_and_version_by_key.items()
+    ]
+    packages.sort(key=lambda package: (package.name, package.version))
+    return DependencyResult(project_name=project_name, packages=packages, tree=tree)
+
+
+def identify_installed_packages(
+    lock_packages: dict[str, Any],
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    """Give each installed folder its "name@version" identity.
+
+    Returns: ({"node_modules/lodash": "lodash@4.17.15"}, {"lodash@4.17.15": ("lodash", "4.17.15")}).
+    Link entries (workspaces) have no version of their own, so they are skipped.
+    """
     key_by_path: dict[str, str] = {}
     name_and_version_by_key: dict[str, tuple[str, str]] = {}
     for path, entry in lock_packages.items():
@@ -118,31 +132,29 @@ def parse_package_lock(lockfile_text: str, fallback_package_json: dict[str, Any]
         key = f"{name}@{version}"
         key_by_path[path] = key
         name_and_version_by_key[key] = (name, version)
+    return key_by_path, name_and_version_by_key
 
-    # Step 2: for every installed package (and the project root), find its children.
-    tree: dict[str, set[str]] = {key: set() for key in name_and_version_by_key}
-    tree[ROOT_NODE_NAME] = set()
+
+def build_dependency_tree(
+    root_entry: dict[str, Any],
+    lock_packages: dict[str, Any],
+    key_by_path: dict[str, str],
+) -> tuple[dict[str, list[str]], set[str]]:
+    """Work out each package's children. Returns (tree, keys of the direct dependencies).
+
+    Every installed package, and the project root, gets a sorted list of child keys.
+    """
+    tree: dict[str, set[str]] = {key: set() for key in key_by_path.values()}
 
     root_dependency_names = list_dependency_names(root_entry, ROOT_DEPENDENCY_FIELDS)
     direct_keys = collect_child_keys("", root_dependency_names, lock_packages, key_by_path)
-    tree[ROOT_NODE_NAME].update(direct_keys)
+    tree[ROOT_NODE_NAME] = set(direct_keys)
 
     for path, key in key_by_path.items():
         child_names = list_dependency_names(lock_packages[path], PACKAGE_DEPENDENCY_FIELDS)
         tree[key].update(collect_child_keys(path, child_names, lock_packages, key_by_path))
 
-    # Step 3: assemble the flat list, marking which packages the project asked for.
-    packages = [
-        Package(name=name, version=version, is_direct=key in direct_keys)
-        for key, (name, version) in name_and_version_by_key.items()
-    ]
-    packages.sort(key=lambda package: (package.name, package.version))
-
-    return DependencyResult(
-        project_name=project_name,
-        packages=packages,
-        tree={parent: sorted(children) for parent, children in tree.items()},
-    )
+    return {parent: sorted(children) for parent, children in tree.items()}, direct_keys
 
 
 def collect_child_keys(

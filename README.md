@@ -1,22 +1,48 @@
-# supply-chain
+# Supply Chain Attack Analysis Dashboard
 
-Supply Chain Attack Analysis Dashboard: a web app that scans a project's npm
-dependencies, finds known vulnerabilities, and returns a 0-100 risk score with
-fix suggestions.
+A web app that scans a project's **npm dependencies**, finds known vulnerabilities, and returns a
+**0 to 100 risk score** with prioritised fix suggestions.
 
-Think of it as a food-safety inspector for software: every library is an
-ingredient, and one poisoned ingredient makes the dish unsafe.
+Think of it as a food-safety inspector for software: an app is a dish made of hundreds of
+ingredients (libraries) from strangers, and one poisoned ingredient makes the dish unsafe.
 
-> Status: Part 1, Steps 0 to 7 done (parser, vulnerability lookup, EPSS, scoring, scan API, login, dashboard).
+> **Status: Part 1 complete** (Steps 0 to 8). Part 2 (supply chain signals such as typosquatting and
+> install scripts, dependency graph, scan history, PDF export) is designed for but not built yet.
 
-## Folder layout
+## What it does
+
+1. Sign in, then paste a public GitHub link or upload `package.json` / `package-lock.json`.
+2. The backend builds the full dependency tree (direct and transitive packages).
+3. Every package is checked against OSV.dev for known vulnerabilities (CVSS severity, fixed versions).
+4. FIRST.org EPSS adds the probability that each CVE is exploited in the real world.
+5. A rule-based score and a ranked fix list are saved and shown on the dashboard.
+
+## How the score works (no machine learning)
+
+- **Package score** = `100 × (0.6 × CVSS/10 + 0.4 × EPSS)`, using the package's worst severity and its
+  highest exploit chance. Weights live in `backend/app/config.py`.
+- **Project score** = the worst package score plus up to 10 points for the share of risky packages
+  (capped at 100), so one critical package cannot be averaged away.
+- **Labels:** 0-29 Low, 30-59 Medium, 60-79 High, 80-100 Critical.
+- **Fix order** = package score + bonuses for packages many others depend on and for packages close to the project.
+
+## Project layout
 
 ```
-backend/    FastAPI app, auth, Python analysis modules, pytest tests
-frontend/   React (Vite) dashboard with login, register and scan pages
+backend/            FastAPI app, analysis modules, SQLite, pytest tests
+  app/auth/           register, login, bcrypt, JWT, "current user" check
+  app/ingestion/      file upload checks, safe shallow GitHub clone
+  app/parsing/        package.json / package-lock.json parser, dependency tree
+  app/vulnerabilities/ OSV client, EPSS client, cache, retries, CVSS maths
+  app/scoring/        risk formula, project score, dependency paths, fix ranking
+  scripts/            compare_with_npm_audit.py, demo_end_to_end.py
+frontend/           React (Vite) dashboard: Login, Register, New Scan, Results
+sample-project/     deliberately outdated npm project used for demos and accuracy tests
 ```
 
-## Run the backend
+## Run it
+
+**Backend** (Python 3.11+):
 
 ```bash
 cd backend
@@ -25,14 +51,12 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env              # then set JWT_SECRET_KEY (the file shows how)
 uvicorn app.main:app --reload     # http://127.0.0.1:8000/docs
-pytest                            # run the tests
 ```
 
 The server refuses to start until `JWT_SECRET_KEY` is set (at least 32 characters).
+`npm` and `git` must be installed (used to resolve `package.json` and to clone repositories).
 
-## Run the frontend
-
-Start the backend first, then:
+**Frontend** (start the backend first):
 
 ```bash
 cd frontend
@@ -40,15 +64,85 @@ npm install
 npm run dev                       # http://localhost:5173
 ```
 
-In development Vite forwards `/api` requests to the backend on port 8000
-(see `frontend/vite.config.js`), so no CORS setup is needed.
-Open http://localhost:5173, create an account, and start a scan.
+In development Vite forwards `/api` to the backend on port 8000, so no CORS setup is needed.
 
-## Security note for deployment
+**Quick demo:** open http://localhost:5173, create an account, choose "Upload a file", and upload
+`sample-project/package-lock.json`. Or, with the backend running:
 
-When only `package.json` is uploaded, the server runs `npm install --package-lock-only`.
-We validate the top-level dependencies, but a package *inside* the npm registry can
-itself depend on a git or http address, and npm would follow it. Code cannot fully
-prevent this, so when hosting this app, run the backend where network access is
-limited to `registry.npmjs.org` (container or firewall egress rule). Uploading
-`package-lock.json` never triggers any download and is not affected.
+```bash
+cd backend && PYTHONPATH=. .venv/bin/python scripts/demo_end_to_end.py
+```
+
+## API
+
+| Method and path | Needs token | What it does |
+|---|---|---|
+| `POST /api/auth/register` | no | create an account `{name, email, password}` |
+| `POST /api/auth/login` | no | returns a JWT access token (valid 60 minutes) |
+| `GET /api/auth/me` | yes | the signed-in user |
+| `POST /api/scan` | yes | upload a file, returns `{scan_id}` at once |
+| `POST /api/scan/github` | yes | `{url}`, shallow clone to a temp folder (deleted afterwards) |
+| `GET /api/scan/{id}` | yes | status while running, full result when done. Someone else's scan gives 404 |
+
+Interactive docs are at `/docs`.
+
+## Tests
+
+```bash
+cd backend
+pytest              # 273 fast offline tests
+pytest -m live -s   # 4 accuracy tests that use the real internet (OSV, EPSS, npm audit)
+cd ../frontend && npm run lint && npm run build
+```
+
+## Accuracy: comparison with `npm audit`
+
+Both tools were run on `sample-project/` (5 direct dependencies, 60 packages in total):
+
+| | npm audit | This scanner |
+|---|---|---|
+| Vulnerable packages | 11 | 11 |
+| Advisories found | 60 | 60 |
+| Advisories found by both | 60 (100%) | 60 (100%) |
+| Missing from ours / extra in ours | 0 / 0 | 0 / 0 |
+| Same severity level | 55 of 60 | |
+
+The 5 severity differences are not calculation errors. GitHub's own severity word for those advisories
+does not match the CVSS score it publishes (for example a CVSS 7.5 advisory labelled "moderate" by npm,
+where the CVSS bands say High). We compute the score from the CVSS vector exactly as the specification
+defines. Reproduce it with `backend/scripts/compare_with_npm_audit.py ../sample-project`.
+Results can change over time as new vulnerabilities are published.
+
+## Security notes
+
+- Passwords are stored only as bcrypt hashes. Login tokens are signed JWTs that expire after 60 minutes.
+- A wrong email and a wrong password give the same message, and the server does the same work for both.
+- Every scan belongs to its user. Another user's scan returns 404, the same as a scan that does not exist.
+- GitHub links must be plain `https://github.com/owner/repo`. Files from a cloned repo are read only if they are
+  real files (no symlinks) under the size limit.
+- A `package.json` is sanitised before npm sees it: only registry versions are allowed, no git/http/file
+  dependencies, `overrides` or `workspaces`. The npm registry is pinned.
+- **Deployment:** a package *inside* the npm registry can depend on a git or http address, and npm would follow
+  it. Code cannot fully prevent this, so when hosting this app limit the backend's network access to
+  `registry.npmjs.org`, `api.osv.dev`, `api.first.org` and `github.com` (container or firewall rule).
+  Uploading `package-lock.json` never triggers any download.
+
+## Limitations (please read)
+
+- **npm only.** PyPI, Maven and others are future work. Only the top folder of a repository is read (no monorepos).
+- **Depends on public databases.** Brand-new vulnerabilities may be missing, and results can differ slightly from other tools.
+- **Scores are risk estimates, not proof** that a package is unsafe or safe. This tool finds known problems; it does not
+  discover new bugs inside code.
+- **Supply chain signals are Part 2.** Typosquatting, risky install scripts, obfuscation, package health and the
+  known-malicious lookup (event-stream, ua-parser-js style incidents) are not built yet. A vulnerability that has no
+  severity (for example a malicious-package report) currently adds nothing to the score.
+- **Not built:** rate limiting on login (a limit should be added before public hosting), password reset, email
+  verification. Logout is on the client side (the token is forgotten), so a stolen token stays valid until it expires.
+- **Cache is in memory** and resets when the server restarts. Scans run inside the web process, which is fine for a
+  single user or a demo but not for heavy traffic.
+- Large dependency trees make the result large (about 180 KB for 440 packages).
+
+## Future scope
+
+More ecosystems, a VS Code extension and CLI, a CI plugin, sandboxed dynamic analysis, automatic upgrade pull
+requests, signed provenance checks (Sigstore, SLSA), and an optional ML classifier.

@@ -2,7 +2,9 @@
 # Why not compare as text: as text "4.17.9" > "4.17.21", which is wrong.
 import re
 
-VERSION_PATTERN = re.compile(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.\-]+))?(?:\+.*)?$")
+from app.config import NPM_VERSION_REGEX
+
+VERSION_PATTERN = re.compile(NPM_VERSION_REGEX)
 
 
 def version_sort_key(version: str) -> tuple | None:
