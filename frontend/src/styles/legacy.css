@@ -24,12 +24,6 @@
 .form-error { border: 1px solid var(--color-critical); padding: var(--space-1) var(--space-2); border-radius: var(--radius); }
 .notice { background: var(--color-medium-tint); border: 1px solid var(--color-medium); padding: var(--space-1) var(--space-2); border-radius: var(--radius); margin: 0 0 var(--space-2); }
 
-.auth-page { min-height: 100vh; display: grid; place-items: center; padding: var(--space-2); }
-.auth-card { width: 100%; max-width: 400px; }
-.auth-card h1 { margin-bottom: var(--space-2); }
-.auth-card .button { width: 100%; }
-.auth-switch { text-align: center; margin: var(--space-2) 0 0; }
-
 .scan-form { max-width: 640px; }
 .tabs { display: flex; gap: var(--space-half); margin-bottom: var(--space-2); border-bottom: var(--border); }
 .tab { background: none; border: none; border-bottom: 3px solid transparent; padding: var(--space-1) var(--space-2); font: inherit; font-weight: 600; color: var(--color-muted); cursor: pointer; }

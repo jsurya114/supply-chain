@@ -3,7 +3,7 @@
 // to the input with aria-describedby so screen readers read them out.
 import { CircleAlert } from 'lucide-react'
 
-export default function Input({ id, label, hint, error, className = '', ...inputProps }) {
+export default function Input({ id, label, hint, error, trailing, className = '', ...inputProps }) {
   const hintId = hint ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
@@ -13,13 +13,17 @@ export default function Input({ id, label, hint, error, className = '', ...input
       <label htmlFor={id} className="ui-label">
         {label}
       </label>
-      <input
-        id={id}
-        className={`ui-input ${className}`.trim()}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy}
-        {...inputProps}
-      />
+      {/* `trailing` is something that sits inside the right end of the field (like an eye button). */}
+      <div className="ui-input-wrap">
+        <input
+          id={id}
+          className={`ui-input ${trailing ? 'ui-input--with-trailing' : ''} ${className}`.trim()}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
+          {...inputProps}
+        />
+        {trailing && <span className="ui-input-trailing">{trailing}</span>}
+      </div>
       {hint && (
         <p id={hintId} className="ui-field-hint">
           {hint}

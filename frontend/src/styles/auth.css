@@ -1,0 +1,72 @@
+/* auth.css: styles for the Login and Register pages (split layout + the network drawing).
+   Only theme variables are used, never raw colours. */
+
+.auth-layout {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* ---------- Left: brand panel ---------- */
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--color-card);
+  border-right: var(--border);
+}
+.auth-brand-body { display: grid; justify-items: center; gap: var(--space-2); }
+.auth-network { width: 100%; max-width: 420px; height: auto; }
+.auth-link { stroke: var(--color-border); stroke-width: 2; }
+.auth-link--risky { stroke: var(--color-critical); }
+.auth-node { fill: var(--color-accent); }
+.auth-node--compromised { fill: var(--color-critical); }
+
+/* A ring that grows and fades around the compromised package: slow and quiet. */
+.auth-pulse {
+  fill: none;
+  stroke: var(--color-critical);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: auth-pulse 2.6s ease-out infinite;
+}
+@keyframes auth-pulse {
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(3); opacity: 0; }
+}
+
+.auth-legend {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+.auth-legend li { display: flex; align-items: center; gap: var(--space-1); }
+.auth-legend-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.auth-legend-dot--ok { background: var(--color-accent); }
+.auth-legend-dot--bad { background: var(--color-critical); }
+
+.auth-tagline { font-size: var(--text-title); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin-bottom: var(--space-1); }
+
+/* ---------- Right: the form ---------- */
+.auth-main { display: grid; place-items: center; padding: var(--space-4) var(--space-3); }
+.auth-form-area { width: 100%; max-width: 400px; }
+.auth-mobile-logo { display: none; margin-bottom: var(--space-4); }
+.auth-subtitle { margin: var(--space-1) 0 var(--space-4); }
+.auth-form { display: grid; gap: var(--space-3); }
+.auth-submit { width: 100%; min-height: 44px; margin-top: var(--space-1); }
+.auth-switch { margin-top: var(--space-3); text-align: center; }
+
+/* ---------- Phones and small tablets: form only ---------- */
+@media (max-width: 900px) {
+  .auth-layout { grid-template-columns: minmax(0, 1fr); }
+  .auth-brand { display: none; }
+  .auth-mobile-logo { display: block; }
+  .auth-main { align-items: start; padding-top: var(--space-6); }
+}

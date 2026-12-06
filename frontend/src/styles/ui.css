@@ -180,7 +180,7 @@
 /* On phones the logo name and the user's name make way for the buttons. */
 @media (max-width: 640px) {
   .ui-navbar-inner { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
-  .ui-logo-name, .ui-navbar-name { display: none; }
+  .ui-navbar .ui-logo-name, .ui-navbar-name { display: none; } /* only inside the navbar */
 }
 
 /* ---------- Design preview page (temporary, used only by /design) ---------- */
@@ -195,3 +195,25 @@
 .design-inputs { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
 .design-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); justify-items: center; }
 .design-big-number { font-size: var(--text-number); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+/* ---------- Input extras: a button inside the field (show/hide password) ---------- */
+.ui-input-wrap { position: relative; display: grid; }
+.ui-input--with-trailing { padding-right: 52px; }
+.ui-input-trailing { position: absolute; top: 0; right: 2px; bottom: 0; display: flex; align-items: center; }
+.ui-icon-button--bare { width: 40px; height: 40px; border-color: transparent; } /* fits inside the 44px field and is easy to tap */
+
+/* ---------- Alert ---------- */
+.ui-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid;
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+}
+.ui-alert svg { flex: none; margin-top: 1px; }
+.ui-alert--error { border-color: var(--color-critical); background: var(--color-critical-tint); }
+.ui-alert--error svg { color: var(--color-critical); }
+.ui-alert--notice { border-color: var(--color-medium); background: var(--color-medium-tint); }
+.ui-alert--notice svg { color: var(--color-medium); }
