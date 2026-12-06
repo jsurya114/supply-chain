@@ -1,17 +1,20 @@
-# auth_routes.py: register, login, and "who am I".
+# auth_routes.py: register, login, refresh, logout, and "who am I".
 #   POST /api/auth/register   create an account (public)
-#   POST /api/auth/login      exchange email + password for a token (public)
-#   GET  /api/auth/me         the signed-in user (needs a token)
+#   POST /api/auth/login      email + password -> day pass (JSON) + membership card (httpOnly cookie)
+#   POST /api/auth/refresh    show the card (cookie) -> new day pass + new card
+#   POST /api/auth/logout     cancel the card and clear the cookie
+#   GET  /api/auth/me         the signed-in user (needs a day pass)
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app import config
 from app.auth.dependencies import get_current_user
-from app.auth.errors import AuthValidationError
+from app.auth.errors import AuthValidationError, TokenError
 from app.auth.passwords import get_dummy_hash, hash_password, verify_password
-from app.auth.tokens import create_access_token
+from app.auth.sessions import SessionTokens, end_session, refresh_session, start_session
 from app.auth.user_repository import EmailAlreadyRegisteredError, create_user, get_user_by_email
 from app.auth.validation import normalize_email, validate_registration
 from app.database import get_db
@@ -59,11 +62,51 @@ def register(request: RegisterRequest, connection: sqlite3.Connection = Depends(
     return public_user(user)
 
 
-@router.post("/login")
-def login(request: LoginRequest, connection: sqlite3.Connection = Depends(get_db)) -> dict:
-    """Check email + password and return a token.
+def set_refresh_cookie(response: Response, refresh_token: str) -> None:
+    """Hand over the membership card as a cookie the browser keeps safe.
 
-    Returns: {"access_token": "...", "token_type": "bearer", "expires_in": 3600, "user": {...}}
+    httponly: page JavaScript cannot read it (protects against script injection).
+    samesite=strict: other websites cannot make the browser send it.
+    path=/api/auth: the browser sends it ONLY to login/refresh/logout, never to scan requests.
+    secure: https only (turned on with COOKIE_SECURE=true when hosted).
+    """
+    response.set_cookie(
+        key=config.REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=config.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        httponly=True,
+        secure=config.COOKIE_SECURE,
+        samesite="strict",
+        path=config.REFRESH_COOKIE_PATH,
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    """Tell the browser to throw the card away. The path must match the one used to set it."""
+    response.delete_cookie(
+        key=config.REFRESH_COOKIE_NAME,
+        path=config.REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=config.COOKIE_SECURE,
+        samesite="strict",
+    )
+
+
+def session_response_body(user: User, tokens: SessionTokens) -> dict:
+    """The JSON a login or refresh returns: the day pass and the user. The card is NOT in here."""
+    return {
+        "access_token": tokens.access_token,
+        "token_type": "bearer",
+        "expires_in": config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user": public_user(user),
+    }
+
+
+@router.post("/login")
+def login(request: LoginRequest, response: Response, connection: sqlite3.Connection = Depends(get_db)) -> dict:
+    """Check email + password. Returns the day pass in JSON and sets the membership card cookie.
+
+    Returns: {"access_token": "...", "token_type": "bearer", "expires_in": 900, "user": {...}}
     """
     user = get_user_by_email(connection, normalize_email(request.email))
 
@@ -74,12 +117,50 @@ def login(request: LoginRequest, connection: sqlite3.Connection = Depends(get_db
     if user is None or not password_is_correct:
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_MESSAGE)
 
-    return {
-        "access_token": create_access_token(user.id),
-        "token_type": "bearer",
-        "expires_in": config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user": public_user(user),
-    }
+    tokens = start_session(connection, user)
+    set_refresh_cookie(response, tokens.refresh_token)
+    return session_response_body(user, tokens)
+
+
+@router.post("/refresh", response_model=None)
+def refresh(
+    connection: sqlite3.Connection = Depends(get_db),
+    refresh_token: str | None = Cookie(default=None, alias=config.REFRESH_COOKIE_NAME),
+):
+    """Show the membership card (the cookie) and get a new day pass plus a new card.
+
+    The old card is cancelled. If the card is unknown, expired or already used, the answer is
+    401 and the cookie is cleared, so the browser stops trying and asks the user to sign in.
+    """
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="You are not signed in. Please sign in first.")
+
+    try:
+        user, tokens = refresh_session(connection, refresh_token)
+    except TokenError as error:
+        failure = JSONResponse(status_code=401, content={"detail": str(error)}, headers={"WWW-Authenticate": "Bearer"})
+        clear_refresh_cookie(failure)  # a returned response (unlike a raised error) can carry the cookie change
+        return failure
+
+    success = JSONResponse(content=session_response_body(user, tokens))
+    set_refresh_cookie(success, tokens.refresh_token)
+    return success
+
+
+@router.post("/logout")
+def logout(
+    response: Response,
+    connection: sqlite3.Connection = Depends(get_db),
+    refresh_token: str | None = Cookie(default=None, alias=config.REFRESH_COOKIE_NAME),
+) -> dict:
+    """Really log out: the desk cancels the card (and its whole chain) and the cookie is cleared.
+
+    Safe to call when already logged out. Any day pass already handed out simply runs
+    out within ACCESS_TOKEN_EXPIRE_MINUTES.
+    """
+    end_session(connection, refresh_token)
+    clear_refresh_cookie(response)
+    return {"detail": "Logged out."}
 
 
 @router.get("/me")

@@ -1,5 +1,7 @@
-# tokens.py: login tokens (JWT), the "wristband".
+# tokens.py: the ACCESS token, the gym's short-lived DAY PASS (a JWT, valid 15 minutes).
+# You show it at every door (every request). If someone steals it, it stops working soon.
 # A JWT is a small signed note: {"sub": "<user id>", "exp": <expiry time>}.
+# (The longer-lived membership card, the refresh token, lives in refresh_tokens.py.)
 # Anyone can read it, but only our server (holding JWT_SECRET_KEY) can create or
 # change it without the signature breaking.
 from datetime import datetime, timedelta, timezone
@@ -11,10 +13,15 @@ from app.auth.errors import TokenError
 
 
 def check_auth_configuration() -> None:
-    """Stop the server from starting with a missing or weak secret.
+    """Stop the server from starting with a missing/weak secret or a wildcard CORS origin.
 
     Raises RuntimeError with the fix. Called once at start-up.
     """
+    if config.FRONTEND_ORIGIN.strip() in ("", "*") or not config.FRONTEND_ORIGIN.startswith(("http://", "https://")):
+        raise RuntimeError(
+            "FRONTEND_ORIGIN must be the exact address of your website, like http://localhost:5173 (never *), "
+            "because the refresh cookie is only allowed for that one origin."
+        )
     if len(config.JWT_SECRET_KEY) < config.MIN_JWT_SECRET_LENGTH:
         raise RuntimeError(
             "JWT_SECRET_KEY is missing or too short. Create backend/.env from .env.example and set it with: "
@@ -23,7 +30,7 @@ def check_auth_configuration() -> None:
 
 
 def create_access_token(user_id: int) -> str:
-    """Make a signed token for a user that expires after ACCESS_TOKEN_EXPIRE_MINUTES.
+    """Print a day pass for a user. It expires after ACCESS_TOKEN_EXPIRE_MINUTES (15).
 
     Example: create_access_token(7) -> "eyJhbGciOiJIUzI1NiIs..."
     """

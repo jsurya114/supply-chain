@@ -53,7 +53,8 @@ cp .env.example .env              # then set JWT_SECRET_KEY (the file shows how)
 uvicorn app.main:app --reload     # http://127.0.0.1:8000/docs
 ```
 
-The server refuses to start until `JWT_SECRET_KEY` is set (at least 32 characters).
+The server refuses to start until `JWT_SECRET_KEY` is set (at least 32 characters) and `FRONTEND_ORIGIN` is an exact
+address (default `http://localhost:5173`). Optional: `COOKIE_SECURE=true` (https), `ACCESS_TOKEN_EXPIRE_MINUTES` (default 15).
 `npm` and `git` must be installed (used to resolve `package.json` and to clone repositories).
 
 **Frontend** (start the backend first):
@@ -78,7 +79,9 @@ cd backend && PYTHONPATH=. .venv/bin/python scripts/demo_end_to_end.py
 | Method and path | Needs token | What it does |
 |---|---|---|
 | `POST /api/auth/register` | no | create an account `{name, email, password}` |
-| `POST /api/auth/login` | no | returns a JWT access token (valid 60 minutes) |
+| `POST /api/auth/login` | no | returns a 15-minute access token (JSON) and sets the refresh token as an httpOnly cookie |
+| `POST /api/auth/refresh` | cookie | swaps the refresh cookie for a new access token and a new cookie (rotation) |
+| `POST /api/auth/logout` | cookie | cancels the refresh token on the server and clears the cookie |
 | `GET /api/auth/me` | yes | the signed-in user |
 | `POST /api/scan` | yes | upload a file, returns `{scan_id}` at once |
 | `POST /api/scan/github` | yes | `{url}`, shallow clone to a temp folder (deleted afterwards) |
@@ -90,7 +93,7 @@ Interactive docs are at `/docs`.
 
 ```bash
 cd backend
-pytest              # 273 fast offline tests
+pytest              # 302 fast offline tests
 pytest -m live -s   # 4 accuracy tests that use the real internet (OSV, EPSS, npm audit)
 cd ../frontend && npm run lint && npm run build
 ```
@@ -115,7 +118,18 @@ Results can change over time as new vulnerabilities are published.
 
 ## Security notes
 
-- Passwords are stored only as bcrypt hashes. Login tokens are signed JWTs that expire after 60 minutes.
+- Passwords are stored only as bcrypt hashes.
+- **Two tokens (gym analogy).** The *access token* is a 15-minute day pass (a signed JWT) kept only in the
+  browser's memory, never in `localStorage`. The *refresh token* is a 7-day membership card: 32 random bytes in an
+  `httpOnly`, `SameSite=Strict` cookie whose path is `/api/auth`, so page scripts cannot read it and the browser sends
+  it only to login/refresh/logout. When the day pass expires the frontend silently swaps the card for a new pass.
+- **Rotation and reuse detection.** Every refresh cancels the old card and issues a new one. If a cancelled card is
+  shown again (a sign it was copied), every card from that login is cancelled.
+- The database stores only a SHA-256 hash of each refresh token, and expired rows are deleted on every login and refresh.
+- **Logout is real:** the server cancels the card. A day pass that was already issued simply runs out within 15 minutes.
+- **CORS** allows only the exact `FRONTEND_ORIGIN` (never `*`) with credentials. The server refuses to start otherwise.
+  Set `COOKIE_SECURE=true` when serving over https. The cookie is `SameSite=Strict`, so the frontend and the API must be
+  on the same *site* (for example `app.example.com` and `api.example.com`, or the Vite proxy in development).
 - A wrong email and a wrong password give the same message, and the server does the same work for both.
 - Every scan belongs to its user. Another user's scan returns 404, the same as a scan that does not exist.
 - GitHub links must be plain `https://github.com/owner/repo`. Files from a cloned repo are read only if they are
@@ -137,7 +151,8 @@ Results can change over time as new vulnerabilities are published.
   known-malicious lookup (event-stream, ua-parser-js style incidents) are not built yet. A vulnerability that has no
   severity (for example a malicious-package report) currently adds nothing to the score.
 - **Not built:** rate limiting on login (a limit should be added before public hosting), password reset, email
-  verification. Logout is on the client side (the token is forgotten), so a stolen token stays valid until it expires.
+  verification, a "log out everywhere" button, and a grace window for two browser tabs refreshing at the very same
+  moment (the second one can be treated as card reuse and signed out).
 - **Cache is in memory** and resets when the server restarts. Scans run inside the web process, which is fine for a
   single user or a demo but not for heavy traffic.
 - Large dependency trees make the result large (about 180 KB for 440 packages).

@@ -32,7 +32,18 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./supply_chain.db")
 # The secret that signs login tokens. It comes from the environment, never from code.
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
 JWT_ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+# --- Gym analogy: the DAY PASS (access token) is short-lived, the MEMBERSHIP CARD (refresh token) lasts longer ---
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))  # env override is handy for testing
+REFRESH_TOKEN_EXPIRE_DAYS = 7
+REFRESH_COOKIE_NAME = "refresh_token"
+# The browser sends the cookie ONLY to URLs starting with this path, so it never travels
+# with scan requests, only with login / refresh / logout.
+REFRESH_COOKIE_PATH = "/api/auth"
+# Set COOKIE_SECURE=true when the site runs on https, so the cookie is never sent over plain http.
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+# The exact address of the website allowed to call this API with cookies (CORS).
+# Never "*": browsers refuse "*" together with cookies, and it would be unsafe anyway.
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_BYTES = 72        # bcrypt silently ignores anything past 72 bytes, so we refuse longer ones
 BCRYPT_ROUNDS = 12             # how slow hashing is on purpose (higher = harder to brute-force)

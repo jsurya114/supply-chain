@@ -22,10 +22,10 @@ def test_a_fresh_token_gives_back_the_user_id() -> None:
     assert read_user_id_from_token(create_access_token(7)) == 7
 
 
-def test_the_token_carries_an_expiry_one_hour_ahead() -> None:
+def test_the_day_pass_carries_an_expiry_fifteen_minutes_ahead() -> None:
     payload = jwt.decode(create_access_token(7), TEST_JWT_SECRET, algorithms=["HS256"])
     seconds_left = payload["exp"] - datetime.now(timezone.utc).timestamp()
-    assert 3500 < seconds_left <= 3600
+    assert 800 < seconds_left <= 900  # 15 minutes
 
 
 def test_an_expired_token_is_rejected_with_a_clear_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -80,3 +80,10 @@ def test_the_server_refuses_a_missing_or_weak_secret(monkeypatch: pytest.MonkeyP
         check_auth_configuration()
     with pytest.raises(RuntimeError):
         create_access_token(1)
+
+
+@pytest.mark.parametrize("origin", ["*", "", "localhost:5173"])
+def test_the_server_refuses_a_wildcard_or_malformed_cors_origin(monkeypatch: pytest.MonkeyPatch, origin: str) -> None:
+    monkeypatch.setattr(config, "FRONTEND_ORIGIN", origin)
+    with pytest.raises(RuntimeError, match="FRONTEND_ORIGIN"):
+        check_auth_configuration()

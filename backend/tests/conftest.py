@@ -17,5 +17,8 @@ def temporary_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(config, "DATABASE_URL", f"sqlite:///{database_file}")
     monkeypatch.setattr(config, "JWT_SECRET_KEY", TEST_JWT_SECRET)
     monkeypatch.setattr(config, "BCRYPT_ROUNDS", 4)
+    monkeypatch.setattr(config, "COOKIE_SECURE", False)
+    monkeypatch.setattr(config, "FRONTEND_ORIGIN", "http://localhost:5173")
+    monkeypatch.setattr(config, "ACCESS_TOKEN_EXPIRE_MINUTES", 15)
     create_tables()
     return database_file

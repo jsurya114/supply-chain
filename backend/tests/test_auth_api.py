@@ -75,7 +75,7 @@ def test_login_returns_a_token_and_the_user(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["token_type"] == "bearer"
-    assert body["expires_in"] == 3600
+    assert body["expires_in"] == 900  # 15 minutes
     assert body["user"]["email"] == "asha@example.com"
     assert jwt.decode(body["access_token"], TEST_JWT_SECRET, algorithms=["HS256"])["sub"] == str(body["user"]["id"])
 

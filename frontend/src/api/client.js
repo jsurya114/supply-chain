@@ -1,8 +1,12 @@
 // client.js: the one place that talks to the backend.
-// It adds the sign-in token to every request and turns every failure into a
-// friendly ApiError, so pages only have to show error.message.
-
-const TOKEN_KEY = 'supply_chain_token'
+//
+// Gym analogy:
+//  - the ACCESS token is a 15-minute DAY PASS. We keep it only in memory (a variable),
+//    so it is gone when the tab closes and is never written to disk.
+//  - the REFRESH token is the MEMBERSHIP CARD. It lives in an httpOnly cookie that this
+//    code cannot even read; the browser attaches it to /api/auth/... requests by itself.
+//  - when the day pass expires (the server answers 401) we silently show the card at the
+//    desk (POST /api/auth/refresh), get a new pass, and retry the request.
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -11,20 +15,23 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
+// ---- the day pass (access token), kept in memory only ----
+let accessToken = null
+
+export function setAccessToken(token) {
+  accessToken = token
 }
 
-export function saveToken(token) {
-  localStorage.setItem(TOKEN_KEY, token)
+export function clearAccessToken() {
+  accessToken = null
 }
 
-export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY)
-}
+// Earlier versions kept the token in localStorage (readable by any script on the page).
+// Remove that leftover once, so nothing sensitive stays behind.
+localStorage.removeItem('supply_chain_token')
 
-// AuthContext registers a function here that signs the user out when the
-// backend says the token is no longer valid (for example it expired).
+// AuthContext registers a function here that signs the user out when even the
+// membership card no longer works (it expired, or the user logged out elsewhere).
 let onSessionExpired = () => {}
 export function setSessionExpiredHandler(handler) {
   onSessionExpired = handler
@@ -37,14 +44,12 @@ function readErrorMessage(body) {
 }
 
 /**
- * Send a request to the backend and return the parsed JSON.
- * Example: await apiRequest('/api/scan/3')
- * options: { method, json, formData, signedIn }  (signedIn=false skips the token, e.g. for login)
+ * Send ONE request and return the parsed JSON. No refreshing and no retrying here.
+ * credentials: 'include' makes the browser send and store the httpOnly cookie.
  */
-export async function apiRequest(path, { method = 'GET', json, formData, signedIn = true } = {}) {
+async function sendRequest(path, { method = 'GET', json, formData, token } = {}) {
   const headers = {}
-  const token = getToken()
-  if (signedIn && token) headers.Authorization = `Bearer ${token}`
+  if (token) headers.Authorization = `Bearer ${token}`
   if (json !== undefined) headers['Content-Type'] = 'application/json'
 
   let response
@@ -52,6 +57,7 @@ export async function apiRequest(path, { method = 'GET', json, formData, signedI
     response = await fetch(path, {
       method,
       headers,
+      credentials: 'include',
       body: json !== undefined ? JSON.stringify(json) : formData,
     })
   } catch {
@@ -65,10 +71,55 @@ export async function apiRequest(path, { method = 'GET', json, formData, signedI
     // not JSON; handled below
   }
 
-  if (!response.ok) {
-    // A 401 on a signed-in request means the token is bad or expired: sign out.
-    if (response.status === 401 && signedIn && token) onSessionExpired()
-    throw new ApiError(readErrorMessage(body), response.status)
-  }
+  if (!response.ok) throw new ApiError(readErrorMessage(body), response.status)
   return body
+}
+
+// ---- swapping the membership card for a new day pass ----
+
+// If a refresh is already under way, everyone WAITS FOR THAT SAME ONE instead of starting another.
+// This matters: every refresh cancels the old card, so two refreshes with the same card would
+// look like a stolen card being reused and the server would log the user out.
+// (Typical causes: React StrictMode running an effect twice, or two requests failing at the same moment.)
+let refreshInProgress = null
+
+/**
+ * Show the membership card (the cookie) and get a new day pass.
+ * Returns { access_token, user, ... } and stores the new day pass in memory.
+ */
+export function refreshAccessToken() {
+  if (!refreshInProgress) {
+    refreshInProgress = sendRequest('/api/auth/refresh', { method: 'POST' })
+      .then((result) => {
+        accessToken = result.access_token
+        return result
+      })
+      .finally(() => {
+        refreshInProgress = null
+      })
+  }
+  return refreshInProgress
+}
+
+/**
+ * Send a request to the backend and return the parsed JSON.
+ * Example: await apiRequest('/api/scan/3')
+ * options: { method, json, formData, signedIn }  (signedIn=false means "no day pass needed", e.g. login)
+ *
+ * If the day pass has expired (401), we refresh it once and retry the request once.
+ */
+export async function apiRequest(path, { signedIn = true, ...options } = {}) {
+  try {
+    return await sendRequest(path, { ...options, token: signedIn ? accessToken : null })
+  } catch (error) {
+    if (error.status !== 401 || !signedIn) throw error
+
+    try {
+      await refreshAccessToken()
+    } catch {
+      onSessionExpired() // the membership card is no good either: back to the login page
+      throw error
+    }
+    return sendRequest(path, { ...options, token: accessToken })
+  }
 }

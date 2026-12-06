@@ -1,5 +1,5 @@
 # demo_end_to_end.py: walks through the whole product against a RUNNING server:
-#   register -> login -> scan the sample project -> read results -> "log out"
+#   register -> login -> scan the sample project -> read results -> refresh the token -> log out
 # Use it to check everything works, or to show the app working in a demo.
 #
 # Start the server first:   uvicorn app.main:app
@@ -33,7 +33,7 @@ def main() -> None:
     step(3, "Log in")
     login = client.post("/api/auth/login", json={"email": email, "password": password}).json()
     headers = {"Authorization": f"Bearer {login['access_token']}"}
-    print(f"   -> got a token valid for {login['expires_in'] // 60} minutes")
+    print(f"   -> got a day pass valid for {login['expires_in'] // 60} minutes (and a refresh cookie)")
 
     step(4, "Upload the sample project's package-lock.json")
     started = client.post(
@@ -74,8 +74,14 @@ def main() -> None:
     other = client.get(f"/api/scan/{started['scan_id']}", headers={"Authorization": f"Bearer {other_token}"})
     print("   ->", other.status_code, other.json(), "(expected 404)")
 
-    step(8, "Log out (the browser forgets the token) and try again")
-    print("   ->", client.get(f"/api/scan/{started['scan_id']}").status_code, "(expected 401)")
+    step(8, "Renew the day pass with the membership card (the httpOnly cookie)")
+    renewed = client.post("/api/auth/refresh")
+    print("   ->", renewed.status_code, "(expected 200: a new access token and a new cookie)")
+
+    step(9, "Log out: the server cancels the card")
+    print("   ->", client.post("/api/auth/logout").status_code, "(expected 200)")
+    print("   -> refresh after logout:", client.post("/api/auth/refresh").status_code, "(expected 401)")
+    print("   -> scan without a token:", client.get(f"/api/scan/{started['scan_id']}").status_code, "(expected 401)")
     print("\nDemo finished: every step behaved as expected.")
 
 
