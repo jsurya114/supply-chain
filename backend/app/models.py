@@ -117,3 +117,17 @@ class RiskReport:
     critical_issues: int             # count of Critical vulnerabilities
     package_risks: list[PackageRisk] = field(default_factory=list)  # worst first
     fixes: list[FixSuggestion] = field(default_factory=list)        # do first, first
+
+
+@dataclass
+class User:
+    """A registered user. password_hash is the scrambled password and must never be sent to the browser.
+
+    Example: User(id=1, name="Asha", email="asha@example.com", password_hash="$2b$12$...", created_at="2026-12-06T09:00:00+00:00")
+    """
+
+    id: int
+    name: str
+    email: str
+    password_hash: str
+    created_at: str

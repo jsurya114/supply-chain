@@ -1,6 +1,7 @@
 # test_scan_api.py: Step 5 end to end through the real FastAPI app.
 # Only the internet is faked (OSV/EPSS/GitHub); parsing, scoring, the database and
 # the routes are all real. TestClient runs the background scan before it returns.
+# The client is already signed in as a test user (scan routes need a login token).
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +11,7 @@ from app.ingestion.errors import IngestionError
 from app.ingestion.file_upload import DependencyFiles
 from app.main import app
 from app.vulnerabilities.errors import VulnerabilityLookupError
+from tests.auth_helpers import register_and_get_headers
 from tests.scoring_helpers import SAMPLE_FINDINGS, SAMPLE_LOCKFILE_TEXT
 
 
@@ -19,6 +21,7 @@ def client(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(scan_runner, "find_vulnerabilities", lambda packages: SAMPLE_FINDINGS)
     monkeypatch.setattr(scan_runner, "add_epss_scores", lambda findings: None)
     with TestClient(app) as test_client:  # "with" runs start-up (creates the tables)
+        test_client.headers.update(register_and_get_headers(test_client))
         yield test_client
 
 
@@ -53,11 +56,12 @@ def test_every_vulnerability_field_from_the_brief_is_returned(client: TestClient
     assert lodash_issue["is_direct"] is True
 
 
-def test_the_scan_is_saved_without_a_user_for_now(client: TestClient) -> None:
+def test_the_scan_is_saved_with_its_owner(client: TestClient) -> None:
     upload(client, "package-lock.json", SAMPLE_LOCKFILE_TEXT)
     connection = connect()
-    assert connection.execute("SELECT user_id FROM scans").fetchone()["user_id"] is None
+    owner = connection.execute("SELECT users.email FROM scans JOIN users ON users.id = scans.user_id").fetchone()
     connection.close()
+    assert owner["email"] == "asha@example.com"
 
 
 def test_unknown_scan_is_404_and_bad_id_is_422(client: TestClient) -> None:

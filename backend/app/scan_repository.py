@@ -94,9 +94,22 @@ def save_completed_scan(
         )
 
 
+def get_scan_owned_by(connection: sqlite3.Connection, scan_id: int, user_id: int) -> dict[str, Any] | None:
+    """Load a scan ONLY if it belongs to this user; otherwise None.
+
+    A scan owned by someone else gives the same answer as a scan that does not exist,
+    so nobody can learn which scan numbers are in use. Routes must use this one.
+    """
+    row = connection.execute("SELECT user_id FROM scans WHERE id = ?", (scan_id,)).fetchone()
+    if row is None or row["user_id"] != user_id:
+        return None
+    return get_scan(connection, scan_id)
+
+
 def get_scan(connection: sqlite3.Connection, scan_id: int) -> dict[str, Any] | None:
     """Load a scan in the exact shape the API returns. None if there is no such scan.
 
+    NO ownership check: only for internal code and tests. Routes use get_scan_owned_by().
     While a scan is still running, "summary" is None and the lists are empty.
     """
     scan = connection.execute("SELECT * FROM scans WHERE id = ?", (scan_id,)).fetchone()

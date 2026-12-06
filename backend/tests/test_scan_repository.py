@@ -83,3 +83,25 @@ def test_unknown_scan_gives_none() -> None:
     connection = connect()
     assert scan_repository.get_scan(connection, 12345) is None
     connection.close()
+
+
+def test_a_scan_is_only_returned_to_its_owner() -> None:
+    connection = connect()
+    for index, email in enumerate(["a@example.com", "b@example.com"], start=1):
+        connection.execute(
+            "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, 'n', ?, 'h', 'now')", (index, email)
+        )
+    scan_id = scan_repository.create_scan(connection, "package-lock.json", user_id=1)
+
+    assert scan_repository.get_scan_owned_by(connection, scan_id, user_id=1)["id"] == scan_id
+    assert scan_repository.get_scan_owned_by(connection, scan_id, user_id=2) is None  # someone else's
+    assert scan_repository.get_scan_owned_by(connection, 999, user_id=1) is None      # does not exist
+    connection.close()
+
+
+def test_a_scan_with_no_owner_is_returned_to_nobody() -> None:
+    connection = connect()
+    connection.execute("INSERT INTO users (id, name, email, password_hash, created_at) VALUES (1, 'n', 'a@example.com', 'h', 'now')")
+    scan_id = scan_repository.create_scan(connection, "package-lock.json")  # user_id left empty
+    assert scan_repository.get_scan_owned_by(connection, scan_id, user_id=1) is None
+    connection.close()

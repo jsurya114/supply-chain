@@ -2,16 +2,25 @@
 # SQL is kept simple and standard so moving to PostgreSQL later is easy.
 # Every thread (request or background scan) opens its OWN connection.
 import sqlite3
+from typing import Iterator
 
 from app import config
 
 SQLITE_PREFIX = "sqlite:///"
 
-# user_id is nullable on purpose: Step 6 adds the users table and fills it in.
+# Only the password HASH is stored, never the password. Emails are saved in lowercase.
 CREATE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
+    user_id INTEGER REFERENCES users(id),
     source TEXT NOT NULL,
     project_name TEXT,
     status TEXT NOT NULL,
@@ -94,5 +103,14 @@ def create_tables() -> None:
     try:
         connection.executescript(CREATE_TABLES_SQL)
         connection.commit()
+    finally:
+        connection.close()
+
+
+def get_db() -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: give each request its own connection and close it afterwards."""
+    connection = connect()
+    try:
+        yield connection
     finally:
         connection.close()

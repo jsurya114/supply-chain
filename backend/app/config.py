@@ -34,6 +34,11 @@ JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_BYTES = 72        # bcrypt silently ignores anything past 72 bytes, so we refuse longer ones
+BCRYPT_ROUNDS = 12             # how slow hashing is on purpose (higher = harder to brute-force)
+MIN_JWT_SECRET_LENGTH = 32     # a short secret can be guessed, so the server refuses to start with one
+MAX_NAME_LENGTH = 100
+MAX_EMAIL_LENGTH = 254
 
 # --- Dependency parsing (Step 1) ---
 # The tree's top node: the scanned project itself.
