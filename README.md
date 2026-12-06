@@ -35,3 +35,12 @@ cd frontend
 npm install
 npm run dev                       # http://localhost:5173
 ```
+
+## Security note for deployment
+
+When only `package.json` is uploaded, the server runs `npm install --package-lock-only`.
+We validate the top-level dependencies, but a package *inside* the npm registry can
+itself depend on a git or http address, and npm would follow it. Code cannot fully
+prevent this, so when hosting this app, run the backend where network access is
+limited to `registry.npmjs.org` (container or firewall egress rule). Uploading
+`package-lock.json` never triggers any download and is not affected.
