@@ -48,3 +48,17 @@ NPM_REGISTRY_URL = "https://registry.npmjs.org/"
 # The only package.json sections we hand to npm. Everything else (overrides,
 # workspaces, scripts, ...) is dropped, because it can point npm at other places.
 NPM_ALLOWED_DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
+
+# --- Vulnerability lookup (Step 2) ---
+OSV_ECOSYSTEM = "npm"
+OSV_BATCH_SIZE = 1000          # OSV accepts at most 1000 packages per batch request
+HTTP_MAX_ATTEMPTS = 3          # how many times we try a request before giving up
+HTTP_RETRY_WAIT_SECONDS = 1.0  # first wait; doubles each retry
+HTTP_MAX_RETRY_WAIT_SECONDS = 10.0
+CACHE_TTL_SECONDS = 24 * 60 * 60  # remembered answers expire after one day
+
+# CVSS 0-10 score -> label (lowest score, label), checked from the top down.
+CVSS_SEVERITY_BANDS = [(9.0, "Critical"), (7.0, "High"), (4.0, "Medium"), (0.1, "Low")]
+# Some OSV records give only a word like "HIGH", no numeric vector. We turn the
+# word into the middle of its CVSS band and mark the score as an estimate.
+SEVERITY_WORD_TO_ESTIMATED_SCORE = {"LOW": 2.0, "MODERATE": 5.5, "MEDIUM": 5.5, "HIGH": 8.0, "CRITICAL": 9.5}
