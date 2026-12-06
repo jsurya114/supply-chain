@@ -12,8 +12,8 @@ ingredient, and one poisoned ingredient makes the dish unsafe.
 ## Folder layout
 
 ```
-backend/    FastAPI app + Python analysis modules + pytest tests
-frontend/   React (Vite) dashboard
+backend/    FastAPI app, auth, Python analysis modules, pytest tests
+frontend/   React (Vite) dashboard with login, register and scan pages
 ```
 
 ## Run the backend
@@ -23,7 +23,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env              # then set JWT_SECRET_KEY (see the file)
 uvicorn app.main:app --reload     # http://127.0.0.1:8000/api/health
 pytest                            # run the tests
 ```

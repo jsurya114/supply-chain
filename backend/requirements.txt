@@ -5,3 +5,5 @@ python-multipart
 python-dotenv
 GitPython
 pytest
+bcrypt
+PyJWT
