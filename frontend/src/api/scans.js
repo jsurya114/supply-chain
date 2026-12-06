@@ -1,0 +1,19 @@
+// scans.js: start a scan and read its result.
+import { apiRequest } from './client'
+
+// Upload package.json or package-lock.json. Returns { scan_id, status }.
+export function startFileScan(file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return apiRequest('/api/scan', { method: 'POST', formData })
+}
+
+// Scan a public GitHub repository. Returns { scan_id, status }.
+export function startGithubScan(url) {
+  return apiRequest('/api/scan/github', { method: 'POST', json: { url } })
+}
+
+// Status while running, full result when status === 'completed'.
+export function fetchScan(scanId) {
+  return apiRequest(`/api/scan/${scanId}`)
+}

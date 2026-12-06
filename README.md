@@ -7,7 +7,7 @@ fix suggestions.
 Think of it as a food-safety inspector for software: every library is an
 ingredient, and one poisoned ingredient makes the dish unsafe.
 
-> Status: Part 1, Step 0 (scaffold). No scanning features yet.
+> Status: Part 1, Steps 0 to 7 done (parser, vulnerability lookup, EPSS, scoring, scan API, login, dashboard).
 
 ## Folder layout
 
@@ -23,18 +23,26 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env              # then set JWT_SECRET_KEY (see the file)
-uvicorn app.main:app --reload     # http://127.0.0.1:8000/api/health
+cp .env.example .env              # then set JWT_SECRET_KEY (the file shows how)
+uvicorn app.main:app --reload     # http://127.0.0.1:8000/docs
 pytest                            # run the tests
 ```
 
+The server refuses to start until `JWT_SECRET_KEY` is set (at least 32 characters).
+
 ## Run the frontend
+
+Start the backend first, then:
 
 ```bash
 cd frontend
 npm install
 npm run dev                       # http://localhost:5173
 ```
+
+In development Vite forwards `/api` requests to the backend on port 8000
+(see `frontend/vite.config.js`), so no CORS setup is needed.
+Open http://localhost:5173, create an account, and start a scan.
 
 ## Security note for deployment
 
