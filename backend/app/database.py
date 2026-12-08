@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     family_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
-    revoked_at TEXT
+    revoked_at TEXT,
+    rotated_at TEXT   -- set only when the card was swapped for a new one (not on logout or theft)
 );
 
 CREATE TABLE IF NOT EXISTS scans (
@@ -111,11 +112,23 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
+def add_missing_columns(connection: sqlite3.Connection) -> None:
+    """Upgrade a database made by an older version of the app.
+
+    "CREATE TABLE IF NOT EXISTS" never changes a table that is already there,
+    so columns added later have to be added by hand.
+    """
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(refresh_tokens)")}
+    if "rotated_at" not in columns:
+        connection.execute("ALTER TABLE refresh_tokens ADD COLUMN rotated_at TEXT")
+
+
 def create_tables() -> None:
     """Create the tables if they do not exist yet. Safe to run on every start."""
     connection = connect()
     try:
         connection.executescript(CREATE_TABLES_SQL)
+        add_missing_columns(connection)
         connection.commit()
     finally:
         connection.close()

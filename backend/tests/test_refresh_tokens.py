@@ -167,11 +167,48 @@ def test_a_deleted_account_cannot_refresh(client: TestClient) -> None:
 
 # ---------- reuse detection ----------
 
+def age_the_swaps() -> None:
+    """Pretend the grace window has passed since every card swap."""
+    connection = connect()
+    connection.execute("UPDATE refresh_tokens SET rotated_at = '2000-01-01T00:00:00+00:00' WHERE rotated_at IS NOT NULL")
+    connection.commit()
+    connection.close()
+
+
+def show_card(client: TestClient, value: str):
+    """Put a particular card in the cookie jar and ask for a refresh."""
+    client.cookies.clear()
+    client.cookies.set(COOKIE, value, path="/api/auth")
+    return client.post("/api/auth/refresh")
+
+
+def test_a_second_tab_using_the_just_swapped_card_is_let_in(client: TestClient) -> None:
+    logged_in_client(client)
+    shared_card = card(client)                            # both tabs hold this card
+    assert client.post("/api/auth/refresh").status_code == 200   # tab 1 swaps it
+    first_tabs_card = card(client)
+
+    assert show_card(client, shared_card).status_code == 200     # tab 2 arrives a moment later
+
+    assert show_card(client, first_tabs_card).status_code == 200  # nothing was cancelled
+
+
+def test_a_logged_out_card_stays_dead_even_inside_the_grace_window(client: TestClient) -> None:
+    logged_in_client(client)
+    just_swapped_card = card(client)
+    client.post("/api/auth/refresh")
+    newest_card = card(client)
+    client.post("/api/auth/logout")                       # a moment later, still within the window
+
+    assert show_card(client, just_swapped_card).status_code == 401
+    assert show_card(client, newest_card).status_code == 401
+
 def test_showing_an_old_card_again_is_refused_and_cancels_the_whole_chain(client: TestClient) -> None:
     logged_in_client(client)
     stolen_old_card = card(client)
     client.post("/api/auth/refresh")                      # the real user swaps the card
     newest_card = card(client)
+    age_the_swaps()                                       # time passes: the grace window is over
 
     client.cookies.set(COOKIE, stolen_old_card, path="/api/auth")   # a thief shows the OLD card
     assert client.post("/api/auth/refresh").status_code == 401
@@ -190,6 +227,7 @@ def test_two_logins_are_independent_chains(client: TestClient) -> None:
 
     client.cookies.set(COOKIE, laptop_card, path="/api/auth")
     client.post("/api/auth/refresh")                      # laptop swaps its card
+    age_the_swaps()
     client.cookies.set(COOKIE, laptop_card, path="/api/auth")
     client.post("/api/auth/refresh")                      # old laptop card reused -> laptop chain cancelled
 

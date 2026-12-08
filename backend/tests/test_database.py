@@ -46,3 +46,19 @@ def test_a_package_for_a_missing_scan_is_rejected() -> None:
             " VALUES (999, 'a@1', 'a', '1', 1, 0, 'Low', 0, '[]')"
         )
     connection.close()
+
+
+def test_an_older_database_gets_the_new_refresh_token_column() -> None:
+    connection = connect()
+    connection.execute("DROP TABLE IF EXISTS refresh_tokens")
+    connection.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, family_id TEXT, expires_at TEXT)")
+    connection.commit()
+    connection.close()
+
+    create_tables()
+    create_tables()  # running it again must be harmless
+
+    connection = connect()
+    columns = [row["name"] for row in connection.execute("PRAGMA table_info(refresh_tokens)")]
+    connection.close()
+    assert columns.count("rotated_at") == 1

@@ -35,6 +35,12 @@ def current_time_text() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def grace_cutoff_time_text() -> str:
+    """Cards swapped at or after this moment are "just swapped" (REFRESH_REUSE_GRACE_SECONDS ago)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=config.REFRESH_REUSE_GRACE_SECONDS)
+    return cutoff.isoformat(timespec="seconds")
+
+
 def expiry_time_text() -> str:
     """When a card issued right now stops working (REFRESH_TOKEN_EXPIRE_DAYS from now)."""
     expires_at = datetime.now(timezone.utc) + timedelta(days=config.REFRESH_TOKEN_EXPIRE_DAYS)

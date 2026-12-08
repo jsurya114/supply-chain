@@ -125,6 +125,9 @@ Results can change over time as new vulnerabilities are published.
   it only to login/refresh/logout. When the day pass expires the frontend silently swaps the card for a new pass.
 - **Rotation and reuse detection.** Every refresh cancels the old card and issues a new one. If a cancelled card is
   shown again (a sign it was copied), every card from that login is cancelled.
+- **Two open tabs.** Tabs take turns refreshing (a browser lock). As a backup, a card swapped in the last 10 seconds
+  is still accepted while that login is alive. The trade-off: a stolen card replayed inside those 10 seconds is not
+  noticed. A logged-out card is never accepted.
 - The database stores only a SHA-256 hash of each refresh token, and expired rows are deleted on every login and refresh.
 - **Logout is real:** the server cancels the card. A day pass that was already issued simply runs out within 15 minutes.
 - **CORS** allows only the exact `FRONTEND_ORIGIN` (never `*`) with credentials. The server refuses to start otherwise.
@@ -151,8 +154,7 @@ Results can change over time as new vulnerabilities are published.
   known-malicious lookup (event-stream, ua-parser-js style incidents) are not built yet. A vulnerability that has no
   severity (for example a malicious-package report) currently adds nothing to the score.
 - **Not built:** rate limiting on login (a limit should be added before public hosting), password reset, email
-  verification, a "log out everywhere" button, and a grace window for two browser tabs refreshing at the very same
-  moment (the second one can be treated as card reuse and signed out).
+  verification and a "log out everywhere" button.
 - **Cache is in memory** and resets when the server restarts. Scans run inside the web process, which is fine for a
   single user or a demo but not for heavy traffic.
 - Large dependency trees make the result large (about 180 KB for 440 packages).

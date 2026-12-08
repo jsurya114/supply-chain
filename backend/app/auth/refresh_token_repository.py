@@ -21,16 +21,27 @@ def find_refresh_token(connection: sqlite3.Connection, token_hash: str) -> sqlit
     return connection.execute("SELECT * FROM refresh_tokens WHERE token_hash = ?", (token_hash,)).fetchone()
 
 
-def cancel_if_still_active(connection: sqlite3.Connection, token_id: int) -> bool:
-    """Cancel one card, but only if nobody cancelled it already. Returns True if WE cancelled it.
+def rotate_if_still_active(connection: sqlite3.Connection, token_id: int) -> bool:
+    """Cancel one card because it is being swapped, but only if nobody cancelled it already.
+    Returns True if WE cancelled it.
 
     The check and the change happen in one SQL statement, so if two requests present
     the same card at the same moment, exactly one of them wins.
     """
+    now = current_time_text()
     cursor = connection.execute(
-        "UPDATE refresh_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", (current_time_text(), token_id)
+        "UPDATE refresh_tokens SET revoked_at = ?, rotated_at = ? WHERE id = ? AND revoked_at IS NULL",
+        (now, now, token_id),
     )
     return cursor.rowcount == 1
+
+
+def family_has_active_token(connection: sqlite3.Connection, family_id: str) -> bool:
+    """Is this login still alive? False after a logout or after theft was detected."""
+    row = connection.execute(
+        "SELECT 1 FROM refresh_tokens WHERE family_id = ? AND revoked_at IS NULL LIMIT 1", (family_id,)
+    ).fetchone()
+    return row is not None
 
 
 def cancel_whole_family(connection: sqlite3.Connection, family_id: str) -> None:
