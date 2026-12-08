@@ -135,6 +135,7 @@ def test_github_scan_end_to_end(client: TestClient, monkeypatch: pytest.MonkeyPa
     scan = client.get(f"/api/scan/{response.json()['scan_id']}").json()
     assert scan["status"] == "completed"
     assert scan["source"] == "https://github.com/lodash/lodash"  # cleaned link, ".git" removed
+    assert scan["project_name"] == "lodash/lodash"  # owner/repo, whatever the files call themselves
 
 
 @pytest.mark.parametrize("url", ["https://evil.example/a/b", "http://github.com/a/b", "file:///etc/passwd", ""])

@@ -40,3 +40,24 @@ def test_no_input_gives_a_friendly_error() -> None:
 def test_bad_package_json_is_rejected_before_npm_runs() -> None:
     with pytest.raises(DependencyParseError, match="package.json is not valid JSON"):
         dependency_resolver.resolve_dependencies(package_json_text="oops")
+
+
+@pytest.mark.parametrize(
+    "package_json_text, expected_name",
+    [
+        ('{"name": "my-shop"}', "my-shop"),
+        ("{}", "package.json"),
+        ('{"name": "   "}', "package.json"),
+        ('{"name": 42}', "package.json"),
+    ],
+)
+def test_a_package_json_scan_shows_the_name_written_in_the_file(
+    monkeypatch: pytest.MonkeyPatch, package_json_text: str, expected_name: str
+) -> None:
+    # Like the real thing: npm's lockfile carries the sanitised placeholder name.
+    lockfile_from_npm = '{"name": "scan-target", "lockfileVersion": 3, "packages": {"": {"name": "scan-target"}}}'
+    monkeypatch.setattr(dependency_resolver, "generate_lockfile_from_package_json", lambda text: lockfile_from_npm)
+
+    result = dependency_resolver.resolve_dependencies(package_json_text=package_json_text)
+
+    assert result.project_name == expected_name

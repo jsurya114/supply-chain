@@ -14,7 +14,7 @@ from app.config import (
 from app.database import connect
 from app.ingestion.errors import IngestionError
 from app.ingestion.file_upload import DependencyFiles
-from app.ingestion.github_fetcher import fetch_dependency_files
+from app.ingestion.github_fetcher import fetch_dependency_files, repository_name
 from app.parsing.dependency_resolver import resolve_dependencies
 from app.parsing.errors import DependencyParseError
 from app.scoring.risk_report import build_risk_report
@@ -45,6 +45,8 @@ def run_scan(scan_id: int, uploaded_files: DependencyFiles | None = None, github
 
         scan_repository.update_stage(connection, scan_id, STAGE_READING_DEPENDENCIES)
         dependencies = resolve_dependencies(files.package_json_text, files.lockfile_text)
+        if github_url is not None:
+            dependencies.project_name = repository_name(github_url)  # "owner/repo"
 
         scan_repository.update_stage(connection, scan_id, STAGE_CHECKING_VULNERABILITIES)
         findings = find_vulnerabilities(dependencies.packages)
