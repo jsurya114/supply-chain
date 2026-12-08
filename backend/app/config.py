@@ -35,6 +35,9 @@ JWT_ALGORITHM = "HS256"
 # --- Gym analogy: the DAY PASS (access token) is short-lived, the MEMBERSHIP CARD (refresh token) lasts longer ---
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))  # env override is handy for testing
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+# For this many seconds after a card is swapped, the old card is still accepted. It covers two browser
+# tabs sending the same card at almost the same moment, which is not theft.
+REFRESH_REUSE_GRACE_SECONDS = 10
 REFRESH_COOKIE_NAME = "refresh_token"
 # The browser sends the cookie ONLY to URLs starting with this path, so it never travels
 # with scan requests, only with login / refresh / logout.
@@ -103,6 +106,7 @@ FIX_BONUS_BY_DEPTH = {1: 5, 2: 3, 3: 1}  # depth 1 = a direct dependency
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024        # lockfiles for big projects can be a few MB
 ALLOWED_UPLOAD_FILENAMES = ["package.json", "package-lock.json"]
 GITHUB_CLONE_TIMEOUT_SECONDS = 60
+MAX_PROJECT_NAME_LENGTH = 214  # npm's own limit for a package name
 # Only plain https://github.com/<owner>/<repo> links are accepted. Nothing else
 # (other hosts, ssh, file://, extra paths) so the server cannot be pointed elsewhere.
 GITHUB_URL_PATTERN = r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"

@@ -77,7 +77,16 @@ async function sendRequest(path, { method = 'GET', json, formData, token } = {})
 
 // ---- swapping the membership card for a new day pass ----
 
-// If a refresh is already under way, everyone WAITS FOR THAT SAME ONE instead of starting another.
+// Every tab of this site shares one cookie, so tabs must take turns. A browser "lock" is like a single
+// turnstile: the second tab waits until the first has its new card, then uses that one.
+// Very old browsers (and plain http on a network address) have no locks; the server's few seconds
+// of grace covers those.
+function oneTabAtATime(task) {
+  if (!navigator.locks) return task()
+  return navigator.locks.request('supply-chain-refresh', task)
+}
+
+// Inside one tab: if a refresh is already under way, everyone WAITS FOR THAT SAME ONE instead of starting another.
 // This matters: every refresh cancels the old card, so two refreshes with the same card would
 // look like a stolen card being reused and the server would log the user out.
 // (Typical causes: React StrictMode running an effect twice, or two requests failing at the same moment.)
@@ -89,7 +98,7 @@ let refreshInProgress = null
  */
 export function refreshAccessToken() {
   if (!refreshInProgress) {
-    refreshInProgress = sendRequest('/api/auth/refresh', { method: 'POST' })
+    refreshInProgress = oneTabAtATime(() => sendRequest('/api/auth/refresh', { method: 'POST' }))
       .then((result) => {
         accessToken = result.access_token
         return result

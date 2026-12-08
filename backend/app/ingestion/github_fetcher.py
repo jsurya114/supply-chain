@@ -34,6 +34,14 @@ def validate_github_url(url: str) -> str:
     return f"https://github.com/{owner}/{repository}"
 
 
+def repository_name(clean_url: str) -> str:
+    """The project name to show for a GitHub scan. Takes a link already checked by validate_github_url.
+
+    Example: "https://github.com/chalk/chalk" -> "chalk/chalk"
+    """
+    return clean_url.removeprefix("https://github.com/")
+
+
 def clone_repository(clone_url: str, destination: Path) -> None:
     """Download only the latest snapshot (depth 1), not the whole history."""
     try:
