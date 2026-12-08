@@ -103,6 +103,7 @@ FIX_BONUS_BY_DEPTH = {1: 5, 2: 3, 3: 1}  # depth 1 = a direct dependency
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024        # lockfiles for big projects can be a few MB
 ALLOWED_UPLOAD_FILENAMES = ["package.json", "package-lock.json"]
 GITHUB_CLONE_TIMEOUT_SECONDS = 60
+MAX_PROJECT_NAME_LENGTH = 214  # npm's own limit for a package name
 # Only plain https://github.com/<owner>/<repo> links are accepted. Nothing else
 # (other hosts, ssh, file://, extra paths) so the server cannot be pointed elsewhere.
 GITHUB_URL_PATTERN = r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
