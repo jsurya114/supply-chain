@@ -16,7 +16,7 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       <Route path="/" element={<ProtectedRoute><NewScan /></ProtectedRoute>} />
       <Route path="/scan/:scanId" element={<ProtectedRoute><Results /></ProtectedRoute>} />
-      <Route path="*" element={<p className="page-message">Page not found. <a href="/">Go home</a></p>} />
+      <Route path="*" element={<main className="page-message"><p>Page not found. <a href="/">Go home</a></p></main>} />
     </Routes>
   )
 }

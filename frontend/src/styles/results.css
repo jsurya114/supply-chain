@@ -48,6 +48,7 @@
 .vuln-package { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .vuln-kind { display: block; }
 .vuln-severity { display: inline-flex; align-items: center; gap: var(--space-1); }
+.vuln-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); margin-top: var(--space-2); }
 
 .vuln-details-row, .vuln-details-row td { display: block; }
 .vuln-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }

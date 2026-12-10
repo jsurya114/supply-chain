@@ -1,4 +1,0 @@
-/* legacy.css: TEMPORARY. Only one rule from the old design is still in use (the small
-   "Loading…" and "Page not found" messages). This file is deleted in redesign Step E. */
-
-.page-message { text-align: center; padding: var(--space-6) var(--space-2); color: var(--color-muted); }

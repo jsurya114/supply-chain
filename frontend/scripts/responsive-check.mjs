@@ -7,8 +7,10 @@
 //   node scripts/responsive-check.mjs --skip=results  leave out the Results pages
 //   node scripts/responsive-check.mjs --only=login    only pages whose name starts with "login"
 //   node scripts/responsive-check.mjs --widths=320,768
+//   node scripts/responsive-check.mjs --zoom=200      laptop screens with the browser zoomed to 200%
 //
 // Output: screenshots/<page>-<width>.png and screenshots/report.json
+//         (with --zoom: screenshots/<page>-<width>-zoom200.png and screenshots/report-zoom200.json)
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +38,14 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 1440, height: 900 }, // laptop
   { width: 1920, height: 1080 }, // large desktop
+]
+
+// Screens used for the --zoom check. Zooming to 200% makes every pixel twice as big,
+// so a 1280px wide laptop has room for only 640px of page.
+const LAPTOPS = [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
 ]
 
 const MIN_TAP_SIZE = 44 // px, the smallest comfortable touch target
@@ -90,6 +100,8 @@ const longNames = {
 }
 
 const PAGES = [
+  { name: 'design', path: '/design', needsLogin: false },
+  { name: 'not-found', path: '/no-such-page', needsLogin: false },
   { name: 'login', path: '/login', needsLogin: false },
   {
     name: 'login-errors', path: '/login', needsLogin: false,
@@ -148,6 +160,10 @@ const PAGES = [
     },
   },
   {
+    name: 'results-show-more', path: ({ scanId }) => `/scan/${scanId}`, needsLogin: true, needsRealScan: true,
+    prepare: async (page) => { await page.getByRole('button', { name: /show \d+ more/i }).click() },
+  },
+  {
     name: 'results-scanning', path: '/scan/9001', needsLogin: true,
     beforeGoto: (page) => mockRunningScan(page, 'package.json'),
   },
@@ -184,7 +200,18 @@ const widthFilter = readOption('widths').map(Number)
 const startsWithAny = (text, prefixes) => prefixes.some((p) => text.startsWith(p))
 const pagesToRun = PAGES.filter((p) =>
   (onlyPrefixes.length === 0 || startsWithAny(p.name, onlyPrefixes)) && !startsWithAny(p.name, skipPrefixes))
-const viewportsToRun = VIEWPORTS.filter((v) => widthFilter.length === 0 || widthFilter.includes(v.width))
+const zoomPercent = Number(readOption('zoom')[0] || 100)
+const isZoomed = zoomPercent !== 100
+const zoom = zoomPercent / 100
+
+// Each entry: the page size in CSS pixels, plus the label used in file names.
+const viewportsToRun = (isZoomed ? LAPTOPS : VIEWPORTS)
+  .filter((v) => widthFilter.length === 0 || widthFilter.includes(v.width))
+  .map((v) => ({
+    width: Math.round(v.width / zoom),
+    height: Math.round(v.height / zoom),
+    label: isZoomed ? `${v.width}-zoom${zoomPercent}` : `${v.width}`,
+  }))
 
 // ---------------------------------------------------------------- the checks
 // This function runs INSIDE the browser page, so it can only use browser APIs.
@@ -295,7 +322,7 @@ async function createRealScan(browser) {
 
 async function checkOnePage({ context, pageDef, viewport, scanId }) {
   const page = await context.newPage()
-  const result = { page: pageDef.name, width: viewport.width, height: viewport.height, problems: [] }
+  const result = { page: pageDef.name, screen: viewport.label, width: viewport.width, height: viewport.height, problems: [] }
   try {
     if (pageDef.beforeGoto) await pageDef.beforeGoto(page)
     const target = typeof pageDef.path === 'function' ? pageDef.path({ scanId }) : pageDef.path
@@ -319,7 +346,7 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
       result.problems.push(`body text is ${found.bodyFontPx}px (should be at least 16px on phones)`)
     }
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${pageDef.name}-${viewport.width}.png`), fullPage: true })
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${pageDef.name}-${viewport.label}.png`), fullPage: true })
   } catch (error) {
     result.problems.push(`COULD NOT CHECK: ${error.message.split('\n')[0]}`)
   } finally {
@@ -339,8 +366,9 @@ async function main() {
   const results = []
   for (const viewport of viewportsToRun) {
     // One browser window size, two visitors: a stranger (Login, Register) and a signed-in user.
-    const stranger = await browser.newContext({ viewport })
-    const member = await browser.newContext({ viewport })
+    const size = { viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: zoom }
+    const stranger = await browser.newContext(size)
+    const member = await browser.newContext(size)
     if (pagesToRun.some((p) => p.needsLogin)) await logIn(await member.newPage())
 
     for (const pageDef of pagesToRun) {
@@ -348,20 +376,21 @@ async function main() {
       const result = await checkOnePage({ context, pageDef, viewport, scanId })
       results.push(result)
       const mark = result.skipped ? 'skip' : result.problems.length === 0 ? 'ok  ' : 'FAIL'
-      console.log(`${mark}  ${String(viewport.width).padStart(4)}px  ${pageDef.name}`)
+      console.log(`${mark}  ${viewport.label.padStart(4)}  ${pageDef.name}`)
     }
     await stranger.close()
     await member.close()
   }
   await browser.close()
 
-  await writeFile(path.join(SCREENSHOT_DIR, 'report.json'), JSON.stringify(results, null, 2))
+  const reportName = isZoomed ? `report-zoom${zoomPercent}.json` : 'report.json'
+  await writeFile(path.join(SCREENSHOT_DIR, reportName), JSON.stringify(results, null, 2))
 
   // Short summary: only the pages that have problems.
   const failing = results.filter((r) => r.problems.length > 0)
   console.log(`\n${results.length - failing.length} of ${results.length} checks passed.`)
   for (const r of failing) {
-    console.log(`\n${r.page} @ ${r.width}px`)
+    console.log(`\n${r.page} @ ${r.screen}`)
     r.problems.forEach((p) => console.log(`   - ${p}`))
   }
   process.exitCode = failing.length > 0 ? 1 : 0
