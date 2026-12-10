@@ -117,6 +117,13 @@ STATUS_RUNNING = "running"
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 
+# --- Scan history ---
+HISTORY_DEFAULT_LIMIT = 20     # scans returned per page
+HISTORY_MAX_LIMIT = 100        # nobody can ask for more than this at once
+HISTORY_MAX_OFFSET = 1_000_000
+# A scan still "running" after this long is stuck (for example the server restarted), so it may be deleted.
+STUCK_SCAN_MINUTES = 10
+
 # The stages the New Scan page shows as progress, in order.
 STAGE_FETCHING_REPOSITORY = "fetching_repository"
 STAGE_READING_DEPENDENCIES = "reading_dependencies"

@@ -1,18 +1,26 @@
-# scan_routes.py: the three scan endpoints (Part 1).
-#   POST /api/scan          upload package.json or package-lock.json
-#   POST /api/scan/github   scan a public GitHub repository
-#   GET  /api/scan/{id}     scan status and, once finished, the full result
+# scan_routes.py: the scan endpoints.
+#   POST   /api/scan          upload package.json or package-lock.json
+#   POST   /api/scan/github   scan a public GitHub repository
+#   GET    /api/scan/{id}     scan status and, once finished, the full result
+#   GET    /api/scans         your scan history, newest first
+#   DELETE /api/scan/{id}     delete one of your scans
 # Both POSTs return a scan id at once; the scan runs in the background and the
 # dashboard polls the GET endpoint.
 # Every route needs a login token, and a user can only see their own scans.
 import sqlite3
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from app import scan_repository
 from app.auth.dependencies import get_current_user
-from app.config import MAX_UPLOAD_BYTES, STATUS_QUEUED
+from app.config import (
+    HISTORY_DEFAULT_LIMIT,
+    HISTORY_MAX_LIMIT,
+    HISTORY_MAX_OFFSET,
+    MAX_UPLOAD_BYTES,
+    STATUS_QUEUED,
+)
 from app.database import get_db
 from app.ingestion.errors import IngestionError
 from app.ingestion.file_upload import read_uploaded_file
@@ -87,3 +95,32 @@ def get_scan_result(
     if scan is None:
         raise HTTPException(status_code=404, detail="Scan not found.")
     return scan
+
+
+@router.get("/scans")
+def list_my_scans(
+    limit: int = Query(HISTORY_DEFAULT_LIMIT, ge=1, le=HISTORY_MAX_LIMIT),
+    offset: int = Query(0, ge=0, le=HISTORY_MAX_OFFSET),
+    connection: sqlite3.Connection = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Your scan history, newest first.
+
+    Example: GET /api/scans?limit=20&offset=20 -> the second page: {"scans": [...], "total": 45}
+    The user comes from the login token, never from the address, so you only ever get your own.
+    """
+    return scan_repository.list_scans_for_user(connection, user.id, limit, offset)
+
+
+@router.delete("/scan/{scan_id}", status_code=204)
+def delete_my_scan(
+    scan_id: int,
+    connection: sqlite3.Connection = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    """Delete one of your scans. Someone else's scan gives 404, like one that does not exist."""
+    outcome = scan_repository.delete_scan_owned_by(connection, scan_id, user.id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    if outcome == "still_running":
+        raise HTTPException(status_code=409, detail="This scan is still running. Delete it once it has finished.")
