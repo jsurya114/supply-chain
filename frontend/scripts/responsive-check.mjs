@@ -58,6 +58,37 @@ async function mockRunningScan(page, source) {
     route.fulfill({ json: { scan_id: 9001, status: 'running', stage: 'checking_vulnerabilities', source } }))
 }
 
+// A made-up finished scan, for states that are hard to get from a real one.
+function mockFinishedScan(page, id, changes) {
+  const scan = {
+    id, status: 'completed', warning: null, source: 'package-lock.json', project_name: 'tidy-project',
+    completed_at: '2026-12-10T09:30:00+00:00', packages: [], vulnerabilities: [], fixes: [],
+    summary: { project_score: 0, project_label: 'Low', total_packages: 12, vulnerable_packages: 0, critical_issues: 0 },
+    ...changes,
+  }
+  return page.route(`**/api/scan/${id}`, (route) => route.fulfill({ json: scan }))
+}
+
+// The worst case for layout: very long names that have no spaces to wrap at.
+const LONG_NAME = '@a-very-long-organisation-name/an-extremely-long-package-name-that-never-seems-to-end'
+const LONG_CHAIN = [`${LONG_NAME}-parent@10.20.30-beta.40`, `${LONG_NAME}@10.20.30-beta.40`]
+const longNames = {
+  project_name: LONG_NAME,
+  source: 'https://github.com/a-very-long-organisation-name/a-repository-with-an-extremely-long-name',
+  warning: 'Exploit-probability data (EPSS) could not be loaded, so these scores use severity (CVSS) only.',
+  summary: { project_score: 100, project_label: 'Critical', total_packages: 123456, vulnerable_packages: 12345, critical_issues: 9999 },
+  vulnerabilities: [{
+    id: 'GHSA-aaaa-bbbb-cccc', aliases: [], cve_ids: ['CVE-2026-1234567'], package_key: 'long', package_name: LONG_NAME,
+    package_version: '10.20.30-beta.40', summary: 'A_summary_without_any_spaces_'.repeat(4), description: `See https://example.com/${'x'.repeat(200)}`,
+    cvss_score: 10, cvss_vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H', cvss_is_estimated: false, severity_label: 'Critical',
+    epss_score: 0.97, fixed_version: '10.20.31-beta.41', is_direct: false, introduced_via: LONG_CHAIN,
+  }],
+  fixes: [{
+    package_name: LONG_NAME, current_version: '10.20.30-beta.40', fixed_version: '10.20.31-beta.41', action: '', is_direct: false,
+    introduced_via: LONG_CHAIN, vulnerability_ids: ['GHSA-aaaa-bbbb-cccc'], unfixed_vulnerability_ids: ['GHSA-dddd'], risk_score: 100, priority: 100,
+  }],
+}
+
 const PAGES = [
   { name: 'login', path: '/login', needsLogin: false },
   {
@@ -106,7 +137,7 @@ const PAGES = [
     },
   },
 
-  // ---- Results pages. Skipped until the Results redesign is done (--skip=results).
+  // ---- Results pages.
   { name: 'results', path: ({ scanId }) => `/scan/${scanId}`, needsLogin: true, needsRealScan: true },
   {
     name: 'results-expanded', path: ({ scanId }) => `/scan/${scanId}`, needsLogin: true, needsRealScan: true,
@@ -118,10 +149,21 @@ const PAGES = [
   },
   {
     name: 'results-scanning', path: '/scan/9001', needsLogin: true,
-    prepare: async () => {},
     beforeGoto: (page) => mockRunningScan(page, 'package.json'),
   },
   { name: 'results-error', path: '/scan/987654321', needsLogin: true },
+  {
+    name: 'results-failed', path: '/scan/9003', needsLogin: true,
+    beforeGoto: (page) => page.route('**/api/scan/9003', (route) => route.fulfill({
+      json: { id: 9003, status: 'failed', source: 'package.json', error_message: 'No package.json or package-lock.json was found in the repository.' },
+    })),
+  },
+  { name: 'results-empty', path: '/scan/9004', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9004, {}) },
+  {
+    name: 'results-long-names', path: '/scan/9005', needsLogin: true,
+    beforeGoto: (page) => mockFinishedScan(page, 9005, longNames),
+    prepare: async (page) => { await page.locator('main [aria-expanded="false"]').first().click() },
+  },
   {
     name: 'results-loading', path: '/scan/9002', needsLogin: true,
     // Never answer, so the page stays in its loading state.
@@ -258,7 +300,7 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
     if (pageDef.beforeGoto) await pageDef.beforeGoto(page)
     const target = typeof pageDef.path === 'function' ? pageDef.path({ scanId }) : pageDef.path
     await page.goto(`${APP_URL}${target}`)
-    await page.waitForLoadState('networkidle').catch(() => {}) // some pages poll forever
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}) // some pages never go quiet
     if (pageDef.prepare && (await pageDef.prepare(page)) === 'skip') {
       result.skipped = true
       return result

@@ -9,6 +9,7 @@ import './styles/theme.css'
 import './styles/ui.css'
 import './styles/auth.css'
 import './styles/scan.css'
+import './styles/results.css'
 import './styles/legacy.css' // temporary: old page styles, removed in the final redesign step
 
 createRoot(document.getElementById('root')).render(
