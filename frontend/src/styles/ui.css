@@ -6,7 +6,7 @@
 .ui-container {
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--gutter);
 }
 
 /* ---------- Button ---------- */
@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 40px;
+  min-height: var(--tap-size);
   padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -42,8 +42,9 @@
 .ui-icon-button {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  flex: none;
+  width: var(--tap-size);
+  height: var(--tap-size);
   padding: 0;
   background: transparent;
   color: var(--color-muted);
@@ -60,7 +61,7 @@
   border: var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-soft);
-  padding: var(--space-3);
+  padding: var(--gutter);
 }
 .ui-card-header { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
 .ui-card-icon { color: var(--color-accent); flex: none; }
@@ -94,7 +95,8 @@
 .ui-field { display: grid; align-content: start; gap: var(--space-1); } /* start: never stretch the input to match a taller neighbour */
 .ui-label { font-size: var(--text-small); font-weight: 600; }
 .ui-input {
-  min-height: 44px;
+  min-width: 0;
+  min-height: var(--tap-size);
   padding: 0 var(--space-2);
   background: var(--color-bg);
   color: var(--color-text);
@@ -109,7 +111,9 @@
 .ui-input[aria-invalid='true'] { border-color: var(--color-critical); }
 .ui-input:disabled { opacity: 0.5; cursor: not-allowed; }
 .ui-field-hint { font-size: var(--text-small); color: var(--color-muted); }
-.ui-field-error { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-critical); }
+/* "anywhere" lets a long address inside a message break, instead of pushing the page wider than the screen. */
+.ui-field-error { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-critical); overflow-wrap: anywhere; }
+.ui-field-error svg { flex: none; }
 
 /* ---------- Logo ---------- */
 .ui-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--color-accent); }
@@ -147,24 +151,31 @@
 .ui-gauge-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .ui-gauge-dot { width: 8px; height: 8px; border-radius: 50%; }
 
-/* ---------- Navbar ---------- */
+/* ---------- Navbar ----------
+   Phone: logo + a menu button; the menu drops down underneath when opened.
+   768px and wider: no button, the same menu lies flat in one row. */
 .ui-navbar { background: var(--color-card); border-bottom: var(--border); }
 .ui-navbar-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--gutter);
   min-height: 64px;
 }
-.ui-navbar-brand { text-decoration: none; }
-.ui-navbar-links { display: flex; gap: var(--space-1); margin-right: auto; }
+.ui-navbar-brand { display: inline-flex; align-items: center; min-width: var(--tap-size); min-height: var(--tap-size); text-decoration: none; }
+.ui-navbar-toggle { margin-left: auto; }
+.ui-navbar-menu { display: none; flex-basis: 100%; }
+.ui-navbar-menu--open { display: grid; gap: var(--space-1); padding: var(--space-1) 0; }
+.ui-navbar-links { display: grid; gap: var(--space-1); }
 .ui-navbar-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--tap-size);
+  padding: 0 var(--space-2);
   border-radius: var(--radius);
   color: var(--color-muted);
   font-weight: 600;
@@ -173,14 +184,17 @@
 }
 .ui-navbar-link:hover { background: var(--color-hover); color: var(--color-text); }
 .ui-navbar-link[aria-current='page'] { color: var(--color-accent); background: var(--color-accent-tint); }
-.ui-navbar-user { display: flex; align-items: center; gap: var(--space-2); }
-.ui-navbar-name { display: inline-flex; align-items: center; gap: 6px; color: var(--color-muted); max-width: 180px; }
+.ui-navbar-user { display: grid; gap: var(--space-1); }
+.ui-navbar-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 var(--space-2); color: var(--color-muted); }
+.ui-navbar-name svg { flex: none; }
 .ui-navbar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* On phones the logo name and the user's name make way for the buttons. */
-@media (max-width: 640px) {
-  .ui-navbar-inner { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
-  .ui-navbar .ui-logo-name, .ui-navbar-name { display: none; } /* only inside the navbar */
+@media (min-width: 768px) {
+  .ui-navbar-toggle { display: none; }
+  .ui-navbar-menu, .ui-navbar-menu--open { display: flex; flex: 1; align-items: center; gap: var(--space-3); padding: 0; }
+  .ui-navbar-links { display: flex; margin-right: auto; }
+  .ui-navbar-user { display: flex; align-items: center; gap: var(--space-2); }
+  .ui-navbar-name { max-width: 180px; padding: 0; }
 }
 
 /* ---------- Design preview page (temporary, used only by /design) ---------- */
@@ -199,8 +213,8 @@
 /* ---------- Input extras: a button inside the field (show/hide password) ---------- */
 .ui-input-wrap { position: relative; display: grid; }
 .ui-input--with-trailing { padding-right: 52px; }
-.ui-input-trailing { position: absolute; top: 0; right: 2px; bottom: 0; display: flex; align-items: center; }
-.ui-icon-button--bare { width: 40px; height: 40px; border-color: transparent; } /* fits inside the 44px field and is easy to tap */
+.ui-input-trailing { position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; }
+.ui-icon-button--bare { border-color: transparent; } /* the same 44px as the field it sits in */
 
 /* ---------- Alert ---------- */
 .ui-alert {
@@ -211,6 +225,7 @@
   border: 1px solid;
   border-radius: var(--radius);
   font-size: var(--text-small);
+  overflow-wrap: anywhere;
 }
 .ui-alert svg { flex: none; margin-top: 1px; }
 .ui-alert--error { border-color: var(--color-critical); background: var(--color-critical-tint); }

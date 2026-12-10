@@ -1,10 +1,12 @@
 /* scan.css: styles for the New Scan page: the drop zone, the radar and the progress checklist.
    Only theme variables are used, never raw colours. */
 
-.scan-page { display: grid; gap: var(--space-3); max-width: 760px; }
+/* The page starts at the same left edge as the navbar logo; the form itself stays a comfortable width. */
+.scan-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.scan-page > * { max-width: 45rem; }
 .scan-intro { display: grid; gap: var(--space-1); }
 .scan-form-card { display: grid; gap: var(--space-3); }
-.scan-submit { width: 100%; min-height: 44px; }
+.scan-submit { width: 100%; }
 .scan-failure { display: grid; justify-items: start; gap: var(--space-2); }
 
 /* "or paste a GitHub URL": a line with the words sitting on it */
@@ -16,7 +18,7 @@
   display: grid;
   justify-items: center;
   gap: var(--space-1);
-  padding: var(--space-6) var(--space-3);
+  padding: var(--space-4) var(--space-2);
   text-align: center;
   border: 2px dashed var(--color-border);
   border-radius: var(--radius);
@@ -46,8 +48,8 @@
 .dropzone-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Scanning panel ---------- */
-.scan-progress { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; gap: var(--space-4); }
-.scan-progress-body { display: grid; gap: var(--space-2); }
+.scan-progress { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; gap: var(--space-3); }
+.scan-progress-body { display: grid; gap: var(--space-2); width: 100%; }
 .scan-progress-source { overflow-wrap: anywhere; }
 
 /* Radar */
@@ -82,8 +84,8 @@
 .checklist-item--active { color: var(--color-text); font-weight: 600; }
 .checklist-item--active .checklist-marker { border-color: var(--color-accent); color: var(--color-accent); }
 
-@media (max-width: 640px) {
-  .dropzone { padding: var(--space-4) var(--space-2); }
-  .scan-progress { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-3); }
-  .scan-progress-body { width: 100%; }
+/* ---------- Room to spare: a bigger drop zone, radar beside the checklist ---------- */
+@media (min-width: 640px) {
+  .dropzone { padding: var(--space-6) var(--space-3); }
+  .scan-progress { grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-4); }
 }
