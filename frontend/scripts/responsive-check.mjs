@@ -100,7 +100,6 @@ const longNames = {
 }
 
 const PAGES = [
-  { name: 'design', path: '/design', needsLogin: false },
   { name: 'not-found', path: '/no-such-page', needsLogin: false },
   { name: 'login', path: '/login', needsLogin: false },
   {

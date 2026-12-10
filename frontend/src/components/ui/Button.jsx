@@ -1,7 +1,6 @@
 // Button.jsx: the one button used everywhere, so every button looks and behaves the same.
 //   variant="primary"   the main action (accent colour), one per screen
 //   variant="secondary" a quieter action (outlined)
-//   variant="ghost"     the quietest (no border)
 // Extras: an optional icon, a loading state (spinner, clicks ignored), and `to` to make it a link.
 import { LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'

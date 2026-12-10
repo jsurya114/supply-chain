@@ -1,5 +1,5 @@
 // Navbar.jsx: the top bar. Logo (links home), page links, the user's name and a Logout button.
-// If nobody is signed in (for example on the design preview page) it shows a Sign in button instead.
+// It only appears on pages that need a login.
 // On small screens everything except the logo hides behind a menu button (the "hamburger").
 import { LogOut, Menu, ScanSearch, User, X } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -63,21 +63,13 @@ export default function Navbar() {
           </nav>
 
           <div className="ui-navbar-user">
-            {user ? (
-              <>
-                <span className="ui-navbar-name">
-                  <User size={18} aria-hidden="true" />
-                  <span title={user.name}>{user.name}</span>
-                </span>
-                <Button variant="secondary" icon={LogOut} onClick={handleLogout}>
-                  Log out
-                </Button>
-              </>
-            ) : (
-              <Button variant="secondary" to="/login">
-                Sign in
-              </Button>
-            )}
+            <span className="ui-navbar-name">
+              <User size={18} aria-hidden="true" />
+              <span title={user?.name}>{user?.name}</span>
+            </span>
+            <Button variant="secondary" icon={LogOut} onClick={handleLogout}>
+              Log out
+            </Button>
           </div>
         </div>
       </div>

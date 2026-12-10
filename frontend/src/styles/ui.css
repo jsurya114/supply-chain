@@ -30,8 +30,6 @@
 .ui-button--primary:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-accent); }
 .ui-button--secondary { background: transparent; color: var(--color-text); border-color: var(--color-border); }
 .ui-button--secondary:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); border-color: var(--color-muted); }
-.ui-button--ghost { background: transparent; color: var(--color-muted); }
-.ui-button--ghost:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); }
 .ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ui-button[aria-busy='true'] { cursor: progress; }
 
@@ -63,10 +61,7 @@
   box-shadow: var(--shadow-soft);
   padding: var(--gutter);
 }
-.ui-card-header { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
-.ui-card-icon { color: var(--color-accent); flex: none; }
-.ui-card-title { font-size: var(--text-heading); }
-.ui-card-actions { margin-left: auto; }
+.ui-card-title { margin-bottom: var(--space-2); font-size: var(--text-heading); }
 
 /* ---------- Badge ---------- */
 .ui-badge {
@@ -89,7 +84,6 @@
 .ui-badge--medium { color: var(--color-medium); }
 .ui-badge--low { color: var(--color-low); }
 .ui-badge--unknown, .ui-badge--neutral { color: var(--color-muted); background: var(--color-hover); }
-.ui-badge--accent { color: var(--color-accent); background: var(--color-accent-tint); }
 
 /* ---------- Input ---------- */
 .ui-field { display: grid; align-content: start; gap: var(--space-1); } /* start: never stretch the input to match a taller neighbour */
@@ -106,10 +100,9 @@
   transition: border-color var(--motion-fast) var(--motion-ease);
 }
 .ui-input::placeholder { color: var(--color-muted); }
-.ui-input:hover:not(:disabled) { border-color: var(--color-muted); }
+.ui-input:hover { border-color: var(--color-muted); }
 .ui-input:focus-visible { border-color: var(--color-accent); }
 .ui-input[aria-invalid='true'] { border-color: var(--color-critical); }
-.ui-input:disabled { opacity: 0.5; cursor: not-allowed; }
 .ui-field-hint { font-size: var(--text-small); color: var(--color-muted); }
 /* "anywhere" lets a long address inside a message break, instead of pushing the page wider than the screen. */
 .ui-field-error { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-critical); overflow-wrap: anywhere; }
@@ -199,19 +192,6 @@
 
 /* ---------- A short centred message ("Loading…", "Page not found") ---------- */
 .page-message { text-align: center; padding: var(--space-6) var(--gutter); color: var(--color-muted); }
-
-/* ---------- Design preview page (temporary, used only by /design) ---------- */
-.design-page { display: grid; gap: var(--space-3); }
-.design-intro { display: grid; gap: var(--space-1); }
-.design-label { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-label); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); }
-.design-label:first-child { margin-top: 0; }
-.design-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.design-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
-.design-swatch { display: grid; grid-template-columns: 24px 1fr; align-items: center; column-gap: var(--space-1); margin-bottom: var(--space-1); }
-.design-swatch-color { grid-row: span 2; width: 24px; height: 24px; border-radius: 6px; border: var(--border); }
-.design-inputs { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
-.design-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); justify-items: center; }
-.design-big-number { font-size: var(--text-number); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 /* ---------- Input extras: a button inside the field (show/hide password) ---------- */
 .ui-input-wrap { position: relative; display: grid; }

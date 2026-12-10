@@ -30,7 +30,8 @@ function tickAt(score) {
 }
 
 export default function Gauge({ score, label }) {
-  const band = label ? RISK_BANDS.find((candidate) => candidate.label === label) ?? bandForScore(score) : bandForScore(score)
+  // Use the backend's label; fall back to the score if the label is ever missing.
+  const band = RISK_BANDS.find((candidate) => candidate.label === label) ?? bandForScore(score)
 
   // Start empty and fill up once on first show: a small animation that says "this is a measurement".
   const [shownScore, setShownScore] = useState(0)

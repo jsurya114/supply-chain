@@ -3,10 +3,10 @@
 // the accent colour from CSS and never needs a hardcoded colour.
 import { PRODUCT_NAME } from '../../utils/brand'
 
-export default function Logo({ size = 32, showName = true }) {
+export default function Logo() {
   return (
     <span className="ui-logo">
-      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true" className="ui-logo-mark">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" className="ui-logo-mark">
         {/* the shield */}
         <path
           d="M16 3 L27 7 V15 C27 22 22 27 16 29 C10 27 5 22 5 15 V7 Z"
@@ -21,7 +21,7 @@ export default function Logo({ size = 32, showName = true }) {
         <circle cx="11" cy="19" r="2.2" fill="currentColor" />
         <circle cx="21" cy="19" r="2.2" fill="currentColor" />
       </svg>
-      {showName ? <span className="ui-logo-name">{PRODUCT_NAME}</span> : <span className="visually-hidden">{PRODUCT_NAME}</span>}
+      <span className="ui-logo-name">{PRODUCT_NAME}</span>
     </span>
   )
 }
