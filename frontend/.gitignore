@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Screenshots made by scripts/responsive-check.mjs (kept locally, not committed)
+screenshots

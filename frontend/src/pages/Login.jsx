@@ -1,8 +1,12 @@
-// Login.jsx: sign in with email and password.
+// Login.jsx: the sign-in page (split layout: brand panel + form).
 import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import FormField from '../components/FormField'
 import { useAuth } from '../auth/authContext'
+import AuthLayout from '../components/auth/AuthLayout'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
+import Input from '../components/ui/Input'
+import PasswordInput from '../components/ui/PasswordInput'
 import { checkEmail } from '../utils/validation'
 
 export default function Login() {
@@ -18,38 +22,66 @@ export default function Login() {
   // This is the only redirect, so there is no race between two redirects.
   if (user) return <Navigate to={location.state?.from || '/'} replace />
 
+  // Typing in a field clears that field's error, so the message never lingers after it is fixed.
+  function clearError(field) {
+    setErrors((current) => ({ ...current, [field]: '' }))
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     const newErrors = { email: checkEmail(email), password: password ? '' : 'Please enter your password.' }
     setErrors(newErrors)
     setFormError('')
-    if (newErrors.email || newErrors.password) return
+
+    // Send the keyboard to the first field that needs attention.
+    const firstProblem = ['email', 'password'].find((field) => newErrors[field])
+    if (firstProblem) {
+      document.getElementById(firstProblem)?.focus()
+      return
+    }
 
     setIsSubmitting(true)
     try {
       await login(email.trim(), password)
     } catch (error) {
       setFormError(error.message)
-    } finally {
       setIsSubmitting(false)
     }
   }
 
   return (
-    <main className="auth-page">
-      <form className="card auth-card" onSubmit={handleSubmit} noValidate>
-        <h1>Sign in</h1>
-        {sessionMessage && <p className="notice" role="status">{sessionMessage}</p>}
-        {formError && <p className="form-error" role="alert">{formError}</p>}
-        <FormField id="email" label="Email" type="email" autoComplete="email" value={email}
-          onChange={(event) => setEmail(event.target.value)} error={errors.email} />
-        <FormField id="password" label="Password" type="password" autoComplete="current-password" value={password}
-          onChange={(event) => setPassword(event.target.value)} error={errors.password} />
-        <button type="submit" className="button" disabled={isSubmitting}>
+    <AuthLayout title="Welcome back" subtitle="Sign in to scan your projects.">
+      <form className="auth-form" onSubmit={handleSubmit} noValidate>
+        {sessionMessage && <Alert tone="notice">{sessionMessage}</Alert>}
+        {formError && <Alert tone="error">{formError}</Alert>}
+
+        <Input
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          error={errors.email}
+          onChange={(event) => { setEmail(event.target.value); clearError('email') }}
+        />
+        <PasswordInput
+          id="password"
+          label="Password"
+          autoComplete="current-password"
+          value={password}
+          error={errors.password}
+          onChange={(event) => { setPassword(event.target.value); clearError('password') }}
+        />
+
+        <Button type="submit" isLoading={isSubmitting} className="auth-submit">
           {isSubmitting ? 'Signing in…' : 'Sign in'}
-        </button>
-        <p className="auth-switch">New here? <Link to="/register">Create an account</Link></p>
+        </Button>
       </form>
-    </main>
+
+      <p className="auth-switch muted">
+        New here? <Link to="/register">Create an account</Link>
+      </p>
+    </AuthLayout>
   )
 }

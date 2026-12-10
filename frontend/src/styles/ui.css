@@ -1,0 +1,217 @@
+/* ui.css: styles for the reusable components in components/ui/.
+   Every colour, size and speed comes from a variable in theme.css. Class names start
+   with "ui-" so they can never clash with page-level styles. */
+
+/* ---------- Layout helper ---------- */
+.ui-container {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4) var(--gutter);
+}
+
+/* ---------- Button ---------- */
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--tap-size);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+.ui-button--primary { background: var(--color-accent); color: var(--color-on-accent); }
+.ui-button--primary:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-accent); }
+.ui-button--secondary { background: transparent; color: var(--color-text); border-color: var(--color-border); }
+.ui-button--secondary:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); border-color: var(--color-muted); }
+.ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-button[aria-busy='true'] { cursor: progress; }
+
+.ui-spinner { animation: ui-spin 0.9s linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Icon button ---------- */
+.ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap-size);
+  height: var(--tap-size);
+  padding: 0;
+  background: transparent;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.ui-icon-button:hover { background: var(--color-hover); color: var(--color-text); }
+
+/* ---------- Card ---------- */
+.ui-card {
+  background: var(--color-card);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+  padding: var(--gutter);
+}
+.ui-card-title { margin-bottom: var(--space-2); font-size: var(--text-heading); }
+
+/* ---------- Badge ---------- */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+/* Severity pills are OUTLINED (coloured border, icon and text on the plain card, no fill).
+   Why: Critical red is 4.5:1 on the card but only 4.0:1 on its own tinted fill, which is
+   too low for small text. Outlined pills pass the contrast check for all four levels. */
+.ui-badge--critical { color: var(--color-critical); }
+.ui-badge--high { color: var(--color-high); }
+.ui-badge--medium { color: var(--color-medium); }
+.ui-badge--low { color: var(--color-low); }
+.ui-badge--unknown, .ui-badge--neutral { color: var(--color-muted); background: var(--color-hover); }
+
+/* ---------- Input ---------- */
+.ui-field { display: grid; align-content: start; gap: var(--space-1); } /* start: never stretch the input to match a taller neighbour */
+.ui-label { font-size: var(--text-small); font-weight: 600; }
+.ui-input {
+  min-width: 0;
+  min-height: var(--tap-size);
+  padding: 0 var(--space-2);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.ui-input::placeholder { color: var(--color-muted); }
+.ui-input:hover { border-color: var(--color-muted); }
+.ui-input:focus-visible { border-color: var(--color-accent); }
+.ui-input[aria-invalid='true'] { border-color: var(--color-critical); }
+.ui-field-hint { font-size: var(--text-small); color: var(--color-muted); }
+/* "anywhere" lets a long address inside a message break, instead of pushing the page wider than the screen. */
+.ui-field-error { display: flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--color-critical); overflow-wrap: anywhere; }
+.ui-field-error svg { flex: none; }
+
+/* ---------- Logo ---------- */
+.ui-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--color-accent); }
+.ui-logo-name { font-weight: 700; font-size: 1.05rem; color: var(--color-text); letter-spacing: -0.01em; }
+
+/* ---------- Gauge ---------- */
+.ui-gauge { margin: 0; width: 100%; max-width: 320px; }
+.ui-gauge svg { display: block; width: 100%; height: auto; }
+.ui-gauge-track { fill: none; stroke: var(--color-border); }
+.ui-gauge-value {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--motion-slow) var(--motion-ease);
+}
+.ui-gauge-tick { stroke: var(--color-card); stroke-width: 3; }
+.ui-gauge-score {
+  fill: var(--color-text);
+  font-size: 44px;
+  font-weight: 700;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+.ui-gauge-label { font-size: 13px; font-weight: 600; text-anchor: middle; }
+.ui-gauge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-half) var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+.ui-gauge-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ui-gauge-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ---------- Navbar ----------
+   Phone: logo + a menu button; the menu drops down underneath when opened.
+   768px and wider: no button, the same menu lies flat in one row. */
+.ui-navbar { background: var(--color-card); border-bottom: var(--border); }
+.ui-navbar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-1) var(--gutter);
+  min-height: 64px;
+}
+.ui-navbar-brand { display: inline-flex; align-items: center; min-width: var(--tap-size); min-height: var(--tap-size); text-decoration: none; }
+.ui-navbar-toggle { margin-left: auto; }
+.ui-navbar-menu { display: none; flex-basis: 100%; }
+.ui-navbar-menu--open { display: grid; gap: var(--space-1); padding: var(--space-1) 0; }
+.ui-navbar-links { display: grid; gap: var(--space-1); }
+.ui-navbar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-size);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.ui-navbar-link:hover { background: var(--color-hover); color: var(--color-text); }
+.ui-navbar-link[aria-current='page'] { color: var(--color-accent); background: var(--color-accent-tint); }
+.ui-navbar-user { display: grid; gap: var(--space-1); }
+.ui-navbar-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 var(--space-2); color: var(--color-muted); }
+.ui-navbar-name svg { flex: none; }
+.ui-navbar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 768px) {
+  .ui-navbar-toggle { display: none; }
+  .ui-navbar-menu, .ui-navbar-menu--open { display: flex; flex: 1; align-items: center; gap: var(--space-3); padding: 0; }
+  .ui-navbar-links { display: flex; margin-right: auto; }
+  .ui-navbar-user { display: flex; align-items: center; gap: var(--space-2); }
+  .ui-navbar-name { max-width: 180px; padding: 0; }
+}
+
+/* ---------- A short centred message ("Loading…", "Page not found") ---------- */
+.page-message { text-align: center; padding: var(--space-6) var(--gutter); color: var(--color-muted); }
+
+/* ---------- Input extras: a button inside the field (show/hide password) ---------- */
+.ui-input-wrap { position: relative; display: grid; }
+.ui-input--with-trailing { padding-right: 52px; }
+.ui-input-trailing { position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; }
+.ui-icon-button--bare { border-color: transparent; } /* the same 44px as the field it sits in */
+
+/* ---------- Alert ---------- */
+.ui-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid;
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+.ui-alert svg { flex: none; margin-top: 1px; }
+.ui-alert--error { border-color: var(--color-critical); background: var(--color-critical-tint); }
+.ui-alert--error svg { color: var(--color-critical); }
+.ui-alert--notice { border-color: var(--color-medium); background: var(--color-medium-tint); }
+.ui-alert--notice svg { color: var(--color-medium); }

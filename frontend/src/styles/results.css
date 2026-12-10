@@ -1,0 +1,114 @@
+/* results.css: styles for the Results page. Only theme variables are used, never raw colours.
+   Mobile first: the plain rules are for a phone; the @media blocks add room. */
+
+.results-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.results-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.results-heading { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; } /* long names and links wrap */
+.section-intro { margin-bottom: var(--space-2); }
+.disclaimer { max-width: 70ch; }
+
+/* ---------- Verdict: gauge + a few words ---------- */
+.risk-overview { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-2); text-align: center; }
+.risk-verdict { display: grid; gap: var(--space-1); }
+.risk-overview .ui-gauge-legend { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; } /* two tidy pairs */
+
+/* ---------- Four summary cards ---------- */
+.summary-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.summary-tile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
+.summary-tile-icon { grid-row: span 2; color: var(--color-accent); }
+.summary-tile-title { font-weight: 600; }
+.summary-tile-value { grid-column: 3; grid-row: 1 / span 2; font-size: var(--text-number); font-weight: 700; font-variant-numeric: tabular-nums; }
+.summary-tile-note { grid-column: 2; font-size: var(--text-small); color: var(--color-muted); }
+
+/* ---------- Fix suggestion cards ---------- */
+.fix-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.fix-card { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); }
+.fix-title { overflow-wrap: anywhere; }
+.fix-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.command { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-half) var(--space-half) var(--space-half) var(--space-1); background: var(--color-card); border: var(--border); border-radius: var(--radius); }
+.command-text { flex: 1; min-width: 0; font-size: var(--text-small); overflow-wrap: anywhere; }
+.command-status:not(:empty) { margin-top: var(--space-half); font-size: var(--text-small); color: var(--color-accent); }
+
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-half); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); color: var(--color-muted); }
+.path-step { display: inline-flex; align-items: center; gap: var(--space-half); min-width: 0; }
+.path-name { overflow-wrap: anywhere; }
+.path-name--last { color: var(--color-text); font-weight: 600; }
+
+/* ---------- Vulnerabilities: stacked cards on phones ---------- */
+.vuln-list, .vuln-list tbody { display: block; width: 100%; }
+.vuln-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* hidden, still read aloud */
+.vuln-row { display: grid; gap: var(--space-half); margin-top: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); cursor: pointer; }
+.vuln-row--open { border-color: var(--color-accent); }
+.vuln-row td { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.vuln-row td[data-label]::before { content: attr(data-label); flex: none; font-size: var(--text-small); color: var(--color-muted); text-align: left; }
+.vuln-row td.vuln-cell-package { text-align: left; }
+.vuln-toggle { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--tap-size); padding: 0; background: none; border: 0; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.vuln-toggle svg { flex: none; color: var(--color-accent); }
+.vuln-package { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.vuln-kind { display: block; }
+.vuln-severity { display: inline-flex; align-items: center; gap: var(--space-1); }
+.vuln-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); margin-top: var(--space-2); }
+
+.vuln-details-row, .vuln-details-row td { display: block; }
+.vuln-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.vuln-details section { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.vuln-details h3 { margin-top: var(--space-1); font-size: var(--text-small); color: var(--color-muted); }
+.vuln-details h3:first-child { margin-top: 0; }
+.vuln-description { white-space: pre-wrap; }
+.vuln-references { font-size: var(--text-small); }
+.vuln-link { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-half); min-height: var(--tap-size); }
+
+/* ---------- Empty and error states ---------- */
+.empty-state { display: grid; justify-items: center; gap: var(--space-1); padding-block: var(--space-6); text-align: center; }
+.empty-state-icon { color: var(--color-accent); }
+.problem { display: grid; gap: var(--space-2); max-width: 45rem; }
+.problem-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+/* ---------- Loading placeholders ---------- */
+.bone { display: block; border-radius: var(--radius); background: var(--color-border); animation: bone-pulse 1.4s ease-in-out infinite; }
+.bone--title { width: min(14rem, 70%); height: 2rem; }
+.bone--line { width: min(20rem, 100%); height: 1rem; }
+.bone--row { width: 100%; height: var(--tap-size); }
+.bone--gauge { width: min(18rem, 100%); aspect-ratio: 2 / 1; border-radius: 999px 999px var(--radius) var(--radius); }
+.skeleton-header, .skeleton-lines { display: grid; gap: var(--space-1); width: 100%; }
+@keyframes bone-pulse { 50% { opacity: 0.45; } }
+
+/* ---------- 480px: two summary cards side by side, each stacked top to bottom ---------- */
+@media (min-width: 480px) {
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-tile { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; row-gap: var(--space-half); }
+  .summary-tile-icon, .summary-tile-value, .summary-tile-note { grid-column: auto; grid-row: auto; }
+}
+
+/* ---------- 640px: the verdict sits beside the gauge ---------- */
+@media (min-width: 640px) {
+  .risk-overview { grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); align-items: center; gap: var(--space-4); text-align: left; }
+}
+
+/* ---------- 768px: a real table, and fix cards in two columns ---------- */
+@media (min-width: 768px) {
+  .fix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* "fixed" layout: the columns get these shares of the width, whatever is inside them. */
+  .vuln-list { display: table; table-layout: fixed; border-collapse: collapse; }
+  .vuln-list th:nth-child(1) { width: 31%; }
+  .vuln-list th:nth-child(2) { width: 24%; }
+  .vuln-list th:nth-child(3) { width: 21%; }
+  .vuln-list th:nth-child(4), .vuln-list th:nth-child(5) { width: 12%; }
+  .vuln-list thead { display: table-header-group; position: static; width: auto; height: auto; clip: auto; }
+  .vuln-list tbody { display: table-row-group; }
+  .vuln-list th { padding: var(--space-1); border-bottom: var(--border); font-size: var(--text-small); color: var(--color-muted); text-align: left; }
+  .vuln-row { display: table-row; background: none; border: 0; }
+  .vuln-row:hover, .vuln-row--open { background: var(--color-hover); }
+  .vuln-row td { display: table-cell; padding: var(--space-1); border-bottom: var(--border); text-align: left; vertical-align: middle; font-size: var(--text-small); }
+  .vuln-row td[data-label]::before { content: none; }
+  .vuln-details-row { display: table-row; }
+  .vuln-details-row td { display: table-cell; padding: var(--space-1) 0 var(--space-2); }
+  .vuln-details { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* ---------- 1024px: all four summary cards in one row ---------- */
+@media (min-width: 1024px) {
+  .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
