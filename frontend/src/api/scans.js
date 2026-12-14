@@ -1,4 +1,4 @@
-// scans.js: start a scan and read its result.
+// scans.js: start a scan, read its result, and manage your scan history.
 import { apiRequest } from './client'
 
 // Upload package.json or package-lock.json. Returns { scan_id, status }.
@@ -16,4 +16,16 @@ export function startGithubScan(url) {
 // Status while running, full result when status === 'completed'.
 export function fetchScan(scanId) {
   return apiRequest(`/api/scan/${scanId}`)
+}
+
+const HISTORY_PAGE_SIZE = 20
+
+// One page of your past scans, newest first, skipping the first `offset`. Returns { scans, total }.
+export function fetchScanHistory(offset = 0) {
+  return apiRequest(`/api/scans?limit=${HISTORY_PAGE_SIZE}&offset=${offset}`)
+}
+
+// Delete one of your scans for good.
+export function deleteScan(scanId) {
+  return apiRequest(`/api/scan/${scanId}`, { method: 'DELETE' })
 }

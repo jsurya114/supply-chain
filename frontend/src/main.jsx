@@ -10,6 +10,7 @@ import './styles/ui.css'
 import './styles/auth.css'
 import './styles/scan.css'
 import './styles/results.css'
+import './styles/history.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
