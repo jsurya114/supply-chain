@@ -75,3 +75,141 @@ def test_the_refresh_script_writes_valid_json_with_the_notice_first(tmp_path: Pa
     assert document["notice"]["source"].startswith("npm-high-impact by Titus Wormer") and "1.2.3" in document["notice"]["source"]
     assert document["notice"]["dropped_names"] == ["JSV"] and "CC BY-SA 4.0" in document["notice"]["license"]
     assert target.read_text().index('"notice"') < target.read_text().index('"names"')
+
+
+# ---- hardening: size limits, pinned integrity, comparing with the old list ----
+
+def gzip_bytes(content: bytes) -> bytes:
+    import gzip
+    return gzip.compress(content)
+
+
+def test_a_download_over_the_limit_is_stopped_while_streaming() -> None:
+    import httpx
+    refresh = load_refresh_script()
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"x" * 5000)))
+
+    assert refresh.download_limited(client, "https://registry.npmjs.org/a.tgz", max_bytes=10_000) == b"x" * 5000
+    with pytest.raises(ValueError):
+        refresh.download_limited(client, "https://registry.npmjs.org/a.tgz", max_bytes=4999)
+
+
+def test_a_failed_download_is_an_error_not_an_empty_list() -> None:
+    import httpx
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        load_refresh_script().download_limited(client, "https://registry.npmjs.org/a.tgz")
+
+
+def test_a_tiny_file_that_unzips_to_a_huge_one_is_refused() -> None:
+    refresh = load_refresh_script()
+    bomb = gzip_bytes(b"\0" * 3_000_000)  # about 3 KB zipped
+
+    assert len(bomb) < 10_000
+    assert refresh.unzip_limited(bomb, max_bytes=3_000_000) == b"\0" * 3_000_000
+    with pytest.raises(ValueError):
+        refresh.unzip_limited(bomb, max_bytes=1_000_000)
+
+
+def test_the_tarball_reader_also_refuses_an_unzip_bomb(monkeypatch: pytest.MonkeyPatch) -> None:
+    refresh = load_refresh_script()
+    monkeypatch.setattr(refresh, "MAX_UNPACKED_BYTES", 10_000)
+    with pytest.raises(ValueError):
+        refresh.read_one_file_from_tarball(gzip_bytes(b"\0" * 1_000_000), "package/lib/top.js")
+
+
+def test_the_integrity_check_accepts_only_the_exact_file() -> None:
+    import base64
+    import hashlib
+    refresh = load_refresh_script()
+    data = b"some tarball bytes"
+    good = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+
+    assert refresh.integrity_matches(data, good)
+    assert not refresh.integrity_matches(data + b"!", good)
+    assert not refresh.integrity_matches(data, "sha512-AAAA")
+
+
+def test_the_pinned_version_and_integrity_are_set_and_a_new_version_needs_its_own(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    refresh = load_refresh_script()
+    assert refresh.PINNED_INTEGRITY.startswith("sha512-") and refresh.PINNED_VERSION
+    monkeypatch.setattr("sys.argv", ["refresh", "--version", "9.9.9"])  # no --integrity given
+
+    assert refresh.main() == 1  # refused before any network call
+    assert "needs its own reviewed --integrity" in capsys.readouterr().out
+
+
+def test_added_and_removed_names_are_listed_in_order() -> None:
+    added, removed = load_refresh_script().compare_lists(["a", "b", "c"], ["c", "d", "a", "e"])
+
+    assert added == ["d", "e"] and removed == ["b"]
+
+
+def test_a_big_drop_in_name_count_is_refused() -> None:
+    refresh = load_refresh_script()
+
+    assert refresh.drop_is_too_big(1000, 899)
+    assert not refresh.drop_is_too_big(1000, 900)
+    assert not refresh.drop_is_too_big(1000, 1500)
+    assert not refresh.drop_is_too_big(0, 10)  # no old list: nothing to compare
+
+
+def test_an_added_name_that_looks_like_a_much_more_popular_one_is_flagged() -> None:
+    refresh = load_refresh_script()
+    old = ["lodash", "express", "chalk"] + [f"filler-package-{number}" for number in range(40)]
+    new = old + ["lodahs", "totally-different-name"]  # "lodahs" is lodash with two letters swapped, added at the end
+
+    found = refresh.suspicious_additions(old, new, ["lodahs", "totally-different-name"])
+
+    assert found == [("lodahs", "lodash")]
+
+
+def test_an_added_name_close_to_a_name_of_similar_popularity_is_not_flagged() -> None:
+    refresh = load_refresh_script()
+    old = ["filler-a-1", "reacts"]
+    new = ["filler-a-1", "reacts", "reactz"]  # target rank 1, new name rank 2: not "much more popular"
+
+    assert refresh.suspicious_additions(old, new, ["reactz"]) == []
+
+
+def test_the_script_refuses_to_save_a_poisoned_list_until_a_person_approves(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    """End to end with a fake download: the old file stays untouched when a look-alike name was added."""
+    import base64
+    import hashlib
+    import httpx
+    refresh = load_refresh_script()
+    old_names = ["lodash", "express", "chalk"] + [f"filler-package-{number}" for number in range(1100)]
+    output = tmp_path / "popular.json"
+    refresh.write_document(refresh.build_document(old_names, "1.0.0", [], datetime(2026, 1, 1).date()), output)
+    original_text = output.read_text()
+
+    new_names = old_names + ["lodahs"]
+    top_js = ("export const top = [\n" + "".join(f"  '{name}',\n" for name in new_names) + "]\n").encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        member = tarfile.TarInfo("package/lib/top.js")
+        member.size = len(top_js)
+        archive.addfile(member, io.BytesIO(top_js))
+    tarball = buffer.getvalue()
+    integrity = "sha512-" + base64.b64encode(hashlib.sha512(tarball).digest()).decode()
+
+    def fake_registry(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".tgz"):
+            return httpx.Response(200, content=tarball)
+        return httpx.Response(200, json={"versions": {"1.0.0": {"dist": {"tarball": "https://registry.npmjs.org/npm-high-impact/-/x-1.0.0.tgz"}}}})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(refresh.httpx, "Client", lambda **kwargs: real_client(transport=httpx.MockTransport(fake_registry), **kwargs))
+    monkeypatch.setattr(refresh, "OUTPUT_FILE", output)
+    arguments = ["refresh", "--version", "1.0.0", "--integrity", integrity]
+
+    monkeypatch.setattr("sys.argv", arguments)
+    assert refresh.main() == 1
+    text = capsys.readouterr().out
+    assert "Added (1): lodahs" in text and "CHECK BY HAND: new name 'lodahs'" in text
+    assert output.read_text() == original_text  # nothing was saved
+
+    monkeypatch.setattr("sys.argv", arguments + ["--approve-lookalikes", "lodahs"])
+    assert refresh.main() == 0
+    assert "lodahs" in json.loads(output.read_text())["names"]
