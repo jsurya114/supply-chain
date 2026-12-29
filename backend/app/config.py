@@ -24,6 +24,21 @@ SIGNAL_MIN_POINTS = 0.0   # a flag's points run from 0 (barely worrying) ...
 SIGNAL_MAX_POINTS = 1.0   # ... to 1 (as bad as it gets)
 # Thresholds for individual signals (how many days is "very new", and so on) are added here with each signal.
 
+# --- Part 2, Step 2: npm registry metadata (see app/npm_registry/) ---
+NPM_DOWNLOADS_URL = "https://api.npmjs.org/downloads/point/last-week/"
+NPM_DOWNLOADS_BULK_SIZE = 128          # the downloads API takes at most 128 names per request (unscoped names only)
+REGISTRY_TIMEOUT_SECONDS = 20          # per request; a full package history can be big
+REGISTRY_MAX_WORKERS = 8               # requests in flight at once: polite to the registry, quick for us
+DOWNLOADS_MAX_WORKERS = 3              # the downloads API is stricter (it answered 429 to a burst of 8), so fewer at once
+REGISTRY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024        # a full package history bigger than this is not downloaded
+REGISTRY_VERSION_MAX_RESPONSE_BYTES = 1024 * 1024     # the small one-version document used instead
+REGISTRY_TOTAL_BUDGET_SECONDS = 60     # after this long, packages not yet asked about are left as "no data"
+REGISTRY_FAILURES_BEFORE_GIVING_UP = 3 # this many failures in a row and we stop asking for this scan
+INSTALL_SCRIPT_NAMES = ("preinstall", "install", "postinstall")  # the scripts npm runs by itself when installing
+MAX_SCRIPT_TEXT_LENGTH = 2000          # registry text is untrusted: long strings are cut to these lengths
+MAX_TEXT_LENGTH = 500
+MAX_MAINTAINERS_KEPT = 100
+
 # --- Risk labels: (lowest score, highest score, label) ---
 RISK_LABELS = [
     (0, 29, "Low"),

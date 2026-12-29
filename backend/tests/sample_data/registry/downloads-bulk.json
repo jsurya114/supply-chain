@@ -1,0 +1,21 @@
+{
+ "core-js": {
+  "downloads": 90816568,
+  "end": "2026-12-28",
+  "package": "core-js",
+  "start": "2026-12-22"
+ },
+ "left-pad": {
+  "downloads": 1992265,
+  "end": "2026-12-28",
+  "package": "left-pad",
+  "start": "2026-12-22"
+ },
+ "lodash": {
+  "downloads": 190552547,
+  "end": "2026-12-28",
+  "package": "lodash",
+  "start": "2026-12-22"
+ },
+ "this-package-does-not-exist-chain-inspector-xyz": null
+}
