@@ -22,8 +22,18 @@ from app.signals.registry import register_signal
 
 DOWNLOADER = re.compile(r"\b(?:curl|wget)\b", re.IGNORECASE)
 INTERPRETERS = r"(?:sh|bash|zsh|dash|ksh|node|nodejs|python[0-9.]*|perl|ruby)"  # ONE list, used by every check below
-# Words that only start another command: `sudo -E bash`, `env X=1 node`, `exec sh`, `nohup sh`, `xargs sh` ...
-WRAPPER = re.compile(r"\s*(?:sudo|env|exec|nohup|xargs|command|time|nice)\b(?:\s+(?:-\S+|[A-Za-z_]\w*=\S*))*", re.IGNORECASE)
+# Words that only start another command: `sudo -E bash`, `/usr/bin/env X=1 node`, `sudo -u root sh`, `nice -n 10 sh`,
+# `xargs -n 1 sh`, `exec sh`, `nohup sh`. Options that take a separate value are listed per wrapper.
+WRAPPER = re.compile(
+    r"\s*(?:\S*/)?(?:"
+    r"sudo(?:\s+(?:-[ugCDhpRrTtU]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"
+    r"|env(?:\s+(?:-[uCS]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"
+    r"|nice(?:\s+(?:-n\s+\S+|-\S+))*"
+    r"|xargs(?:\s+(?:-[nIPLsdE]\s+\S+|-\S+))*"
+    r"|(?:exec|nohup|command|time)(?:\s+(?:-\S+|[A-Za-z_]\w*=\S*))*"
+    r")(?=\s|$)",
+    re.IGNORECASE,
+)
 INTERPRETER_START = re.compile(rf"\s*(?:\S*/)?{INTERPRETERS}\b", re.IGNORECASE)
 # What running a downloaded file looks like: ./x  /tmp/x  ~/x  ../x  source x  . x  bash x  node x ...
 RUN_FILE_START = re.compile(rf"\s*(?:(?:\.{{1,2}}|~)?/\S|(?:source|\.)\s+\S|(?:\S*/)?{INTERPRETERS}\s+\S)", re.IGNORECASE)
@@ -44,13 +54,73 @@ POWERSHELL_DANGER = re.compile(
 BASE64_DECODE = re.compile(r"(?:base64\s+(?:-d\b|-D\b|--decode)|buffer\.from\([^)]{0,200}['\"]base64['\"]|\batob\s*\(|frombase64string)", re.IGNORECASE)
 RUNS_TEXT = re.compile(r"(?:\beval\b|new\s+function\s*\(|\|\s*(?:sh|bash|zsh|node)\b)", re.IGNORECASE)
 EVAL_CALL = re.compile(r"(?:\beval\s*\(|\bnew\s+function\s*\()", re.IGNORECASE)
-# What ends one command and starts the next: ;  &&  ||  and a single & (but not the & of 2>&1 or &>file).
-COMMAND_SEPARATORS = re.compile(r";|&&|\|\||(?<![>&])&(?![>&\d])")
 
 
-def commands_of(script_text: str, newline_means: str) -> list[str]:
-    """Split a script into commands. A new line separates commands (newline_means=";") or just continues one (" ")."""
-    return COMMAND_SEPARATORS.split(re.sub(r"[\r\n]+", newline_means, script_text))
+def split_script(script_text: str, newline_means: str, respect_quotes: bool = True) -> list[list[str]]:
+    """Split a script into commands, and each command into its pipe stages: [[stage, stage], [stage], ...].
+
+    A command ends at  ;  &&  ||  or a single &  (and at a new line, if newline_means is ";").  A stage ends at  |  or  |&.
+    Separators inside quotes or after a backslash do not count: `curl "http://x?a=1&b=2" | sh` is ONE command.
+    The & of `2>&1` and `&>file` is not a separator. One pass over the text, so it is fast on hostile input.
+    If a quote is never closed (or respect_quotes is False) the text is split again ignoring quotes, so a stray
+    quote cannot hide the rest of a script.
+    """
+    text = re.sub(r"[\r\n]+", newline_means, script_text)
+    commands: list[list[str]] = []
+    stages: list[str] = []
+    buffer: list[str] = []
+    quote = ""
+    position = 0
+
+    def end_stage() -> None:
+        stages.append("".join(buffer))
+        buffer.clear()
+
+    def end_command() -> None:
+        end_stage()
+        commands.append(stages[:])
+        stages.clear()
+
+    while position < len(text):
+        character = text[position]
+        following = text[position + 1] if position + 1 < len(text) else ""
+        if character == "\\" and quote != "'" and respect_quotes:
+            buffer.append(text[position : position + 2])  # an escaped character is plain text
+            position += 2
+            continue
+        if quote:
+            if character == quote:
+                quote = ""
+            buffer.append(character)
+        elif respect_quotes and character in "'\"":
+            quote = character
+            buffer.append(character)
+        elif character == ";":
+            end_command()
+        elif character == "&":
+            if following == "&":
+                end_command()
+                position += 1
+            elif (position > 0 and text[position - 1] == ">") or following == ">":
+                buffer.append(character)  # 2>&1 or &>file: a redirect, not a separator
+            else:
+                end_command()
+        elif character == "|":
+            if following == "|":
+                end_command()
+                position += 1
+            else:
+                end_stage()
+                if following == "&":
+                    position += 1  # |& is a pipe too
+        else:
+            buffer.append(character)
+        position += 1
+
+    if quote and respect_quotes:
+        return split_script(script_text, newline_means, respect_quotes=False)
+    end_command()
+    return commands
 
 
 def without_wrappers(command: str) -> str:
@@ -63,9 +133,9 @@ def without_wrappers(command: str) -> str:
 
 def pipes_download_into_runner(text: str) -> bool:
     """curl or wget, then (later in the same pipeline) a shell, node or python reading it: `curl x | sh`."""
-    for command in commands_of(text, " "):
+    for stages in split_script(text, " "):
         seen_download = False
-        for stage in command.split("|"):
+        for stage in stages:
             if seen_download and INTERPRETER_START.match(without_wrappers(stage)):
                 return True
             seen_download = seen_download or bool(DOWNLOADER.search(stage))
@@ -84,10 +154,11 @@ def powershell_with_danger(text: str) -> bool:
 
 
 def downloads_then_runs(text: str) -> bool:
-    """A download, and then in a LATER command (or the same one) chmod +x on it or a run of a file: `curl -o x u && ./x`."""
+    """A download, and then in a LATER command chmod +x on it or a run of a file: `curl -o x u && ./x`."""
     seen_download = False
-    for command in commands_of(text, ";"):
-        if seen_download and (RUN_FILE_START.match(without_wrappers(command)) or MAKE_EXECUTABLE.search(command)):
+    for stages in split_script(text, ";"):
+        command = "|".join(stages)
+        if seen_download and (RUN_FILE_START.match(without_wrappers(stages[0])) or MAKE_EXECUTABLE.search(command)):
             return True
         seen_download = seen_download or bool(DOWNLOADER.search(command))
     return False
