@@ -257,3 +257,87 @@ def test_an_empty_package_list_makes_no_request() -> None:
     result = check([], osv)
 
     assert osv.batch_requests == 0 and result.findings == {} and result.unchecked == []
+
+
+# ---------- OSV answers split into pages (touches Phase 1's osv_client too) ----------
+
+def paged(pages_by_package: dict[str, list[list[str]]], log: list[list[str]] | None = None, fail_on_page: int | None = None):
+    """An override for FakeOsv: each package's ids come in pages; every page but the last carries a next_page_token.
+
+    `log` collects, per batch request, the names that were asked about. `fail_on_page` makes that page number fail.
+    """
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        if not request.url.path.endswith("/querybatch"):
+            return None
+        results = []
+        asked = []
+        for query in json.loads(request.content)["queries"]:
+            key = f"{query['package']['name']}@{query['version']}"
+            asked.append(key)
+            page = int(query.get("page_token", "page-0").split("-")[1])
+            if fail_on_page is not None and page == fail_on_page:
+                return httpx.Response(503)
+            pages = pages_by_package.get(key, [[]])
+            result: dict = {"vulns": [{"id": i} for i in pages[page]]}
+            if page + 1 < len(pages):
+                result["next_page_token"] = f"page-{page + 1}"
+            results.append(result)
+        if log is not None:
+            log.append(asked)
+        return httpx.Response(200, json={"results": results})
+
+    return answer
+
+
+def test_a_malware_id_on_the_second_page_is_found() -> None:
+    pages = {"flatmap-stream@0.1.1": [["GHSA-9x64-5r7x-2q53"], ["MAL-2025-20690"]]}
+
+    result = check([FLATMAP], FakeOsv(override=paged(pages)))
+
+    assert result.findings["flatmap-stream@0.1.1"].ids == ("MAL-2025-20690",) and result.unchecked == []
+
+
+def test_a_failed_page_makes_the_package_unchecked_never_clean() -> None:
+    pages = {"flatmap-stream@0.1.1": [["GHSA-9x64-5r7x-2q53"], ["MAL-2025-20690"]]}
+    cache = LookupCache()
+
+    result = check([FLATMAP], FakeOsv(override=paged(pages, fail_on_page=1)), cache)
+
+    assert result.findings == {} and result.unchecked == ["flatmap-stream@0.1.1"]
+    assert cache.get(("osv_ids", "flatmap-stream", "0.1.1")) is None  # the half-read list is not remembered
+
+
+def test_reaching_the_page_limit_makes_the_package_unchecked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "OSV_MAX_PAGES", 3)
+    pages = {"flatmap-stream@0.1.1": [[f"GHSA-{n}"] for n in range(10)] + [["MAL-2025-20690"]]}  # the MAL- id is on page 11
+
+    result = check([FLATMAP], FakeOsv(override=paged(pages)))
+
+    assert result.findings == {} and result.unchecked == ["flatmap-stream@0.1.1"]
+
+
+def test_only_packages_with_more_pages_are_asked_again() -> None:
+    log: list[list[str]] = []
+    pages = {"flatmap-stream@0.1.1": [["GHSA-1"], ["MAL-2025-20690"]]}
+
+    check([FLATMAP, LODASH], FakeOsv(override=paged(pages, log)))
+
+    assert log == [["flatmap-stream@0.1.1", "lodash@4.17.21"], ["flatmap-stream@0.1.1"]]
+
+
+def test_the_vulnerability_check_also_reads_every_page_and_lists_each_id_once() -> None:
+    pages = {"lodash@4.17.21": [["GHSA-r5fr-rjxr-66jc", "GHSA-xxjr-mmjv-4gpg"], ["GHSA-xxjr-mmjv-4gpg", "GHSA-r5fr-rjxr-66jc"]]}
+    osv = FakeOsv(override=paged(pages), records={**RECORDS, "GHSA-xxjr-mmjv-4gpg": {"id": "GHSA-xxjr-mmjv-4gpg", "summary": "z"}})
+
+    ids = osv_client.query_vulnerability_ids(osv.client(), [("lodash", "4.17.21")])
+
+    assert ids == [["GHSA-r5fr-rjxr-66jc", "GHSA-xxjr-mmjv-4gpg"]]
+
+
+def test_the_vulnerability_check_raises_instead_of_returning_a_short_list_when_a_page_fails() -> None:
+    from app.vulnerabilities.errors import VulnerabilityLookupError
+
+    pages = {"lodash@4.17.21": [["GHSA-r5fr-rjxr-66jc"], ["GHSA-xxjr-mmjv-4gpg"]]}
+
+    with pytest.raises(VulnerabilityLookupError):
+        osv_client.query_vulnerability_ids(FakeOsv(override=paged(pages, fail_on_page=1)).client(), [("lodash", "4.17.21")])

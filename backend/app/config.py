@@ -108,6 +108,7 @@ NPM_ALLOWED_DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDep
 # --- Vulnerability lookup (Step 2) ---
 OSV_ECOSYSTEM = "npm"
 OSV_BATCH_SIZE = 1000          # OSV accepts at most 1000 packages per batch request
+OSV_MAX_PAGES = 10             # OSV splits a very long answer for one package into pages; we follow at most this many
 HTTP_MAX_ATTEMPTS = 3          # how many times we try a request before giving up
 HTTP_RETRY_WAIT_SECONDS = 1.0  # first wait; doubles each retry
 HTTP_MAX_RETRY_WAIT_SECONDS = 10.0
