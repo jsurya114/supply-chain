@@ -94,6 +94,7 @@ class PackageRisk:
     malicious: "MaliciousFinding | None" = None                    # a MAL- report: the score is then 100
     incomplete: bool = False                                       # True if a check could not be done: never read as "clean"
     incomplete_reasons: list[str] = field(default_factory=list)
+    checks: "SignalChecks | None" = None                           # how complete the Phase 2 checks were (None = not run)
 
 
 @dataclass(frozen=True)

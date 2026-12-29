@@ -101,4 +101,5 @@ def score_package(
         malicious=malicious,
         incomplete=bool(reasons),
         incomplete_reasons=reasons,
+        checks=checks,
     )

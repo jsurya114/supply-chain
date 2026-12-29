@@ -1,10 +1,16 @@
 # database.py: SQLite connection and table creation.
 # SQL is kept simple and standard so moving to PostgreSQL later is easy.
 # Every thread (request or background scan) opens its OWN connection.
+import logging
 import sqlite3
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
 from typing import Iterator
 
 from app import config
+
+logger = logging.getLogger(__name__)
 
 SQLITE_PREFIX = "sqlite:///"
 
@@ -112,23 +118,126 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
-def add_missing_columns(connection: sqlite3.Connection) -> None:
-    """Upgrade a database made by an older version of the app.
+def column_names(connection: sqlite3.Connection, table: str) -> set[str]:
+    """The columns a table has now. Example: column_names(connection, "scans") -> {"id", "status", ...}"""
+    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
 
-    "CREATE TABLE IF NOT EXISTS" never changes a table that is already there,
-    so columns added later have to be added by hand.
-    """
-    columns = {row["name"] for row in connection.execute("PRAGMA table_info(refresh_tokens)")}
-    if "rotated_at" not in columns:
+
+# ---------- upgrading an older database ----------
+# "CREATE TABLE IF NOT EXISTS" never changes a table that is already there, so everything added after the first version
+# is a numbered MIGRATION. Rules: additive only (new columns and tables, never rename or delete), and each one checks
+# what already exists, so running it twice is harmless. SQLite's built-in PRAGMA user_version remembers the last number
+# done. A database from before migrations existed has user_version 0 and simply runs them all.
+
+def add_refresh_token_rotated_at(connection: sqlite3.Connection) -> None:
+    if "rotated_at" not in column_names(connection, "refresh_tokens"):
         connection.execute("ALTER TABLE refresh_tokens ADD COLUMN rotated_at TEXT")
 
 
+def add_supply_chain_storage(connection: sqlite3.Connection) -> None:
+    """Phase 2, Step 8: where the warning flags, malware findings and "incomplete" notes of each package are kept.
+
+    Old scans keep these columns EMPTY (NULL), which means "the signal checks were not run", never "nothing found".
+    """
+    if "signals_version" not in column_names(connection, "scans"):
+        connection.execute("ALTER TABLE scans ADD COLUMN signals_version INTEGER")  # NULL = an old scan
+    existing = column_names(connection, "packages")
+    for column, definition in (
+        ("incomplete", "INTEGER"),
+        ("incomplete_reasons_json", "TEXT"),
+        ("score_parts_json", "TEXT"),
+        ("malware_checked", "INTEGER"),
+        ("registry_status", "TEXT"),
+    ):
+        if column not in existing:
+            connection.execute(f"ALTER TABLE packages ADD COLUMN {column} {definition}")
+    connection.executescript(PHASE_2_TABLES_SQL)
+
+
+PHASE_2_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS signal_flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    package_key TEXT NOT NULL,
+    signal_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    points REAL NOT NULL,
+    reason TEXT NOT NULL      -- untrusted text (it can quote a package's own script): show it as plain text only
+);
+
+CREATE TABLE IF NOT EXISTS malware_findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    package_key TEXT NOT NULL,
+    ids_json TEXT NOT NULL,
+    summary TEXT,
+    urls_json TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_signal_flags_scan_id ON signal_flags(scan_id);
+CREATE INDEX IF NOT EXISTS idx_malware_findings_scan_id ON malware_findings(scan_id);
+"""
+
+MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
+    (1, add_refresh_token_rotated_at),
+    (2, add_supply_chain_storage),
+]
+
+
+def schema_version(connection: sqlite3.Connection) -> int:
+    return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def back_up_database_file(connection: sqlite3.Connection) -> Path | None:
+    """Before upgrading a database that already holds data, save a copy next to it:
+    supply_chain.db -> supply_chain-backup-20261229-221500.db (ends in .db, so git ignores it like the original).
+
+    Uses SQLite's own backup, which gives a consistent copy. If the copy cannot be made we STOP: your scans are
+    worth more than an upgrade. Returns the path, or None for a database with no file.
+    """
+    source = Path(database_file_path())
+    if not source.exists():
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = source.with_name(f"{source.stem}-backup-{stamp}{source.suffix}")
+    number = 1
+    while target.exists():
+        number += 1
+        target = source.with_name(f"{source.stem}-backup-{stamp}-{number}{source.suffix}")
+    copy = sqlite3.connect(target)
+    try:
+        connection.backup(copy)
+    finally:
+        copy.close()
+    logger.info("Backed up the database to %s before upgrading it.", target)
+    return target
+
+
+def upgrade_database(connection: sqlite3.Connection) -> None:
+    """Run every migration newer than the database's version, each one all-or-nothing."""
+    pending = [(number, migration) for number, migration in MIGRATIONS if number > schema_version(connection)]
+    for number, migration in pending:
+        connection.execute("BEGIN")
+        try:
+            migration(connection)
+            connection.execute(f"PRAGMA user_version = {number}")
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+
+
 def create_tables() -> None:
-    """Create the tables if they do not exist yet. Safe to run on every start."""
+    """Create the tables if they do not exist yet, and upgrade an older database. Safe to run on every start."""
     connection = connect()
     try:
+        tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        has_data = "scans" in tables or "users" in tables  # a database made by an older version of the app
+        if has_data and schema_version(connection) < MIGRATIONS[-1][0]:
+            back_up_database_file(connection)
         connection.executescript(CREATE_TABLES_SQL)
-        add_missing_columns(connection)
+        upgrade_database(connection)
         connection.commit()
     finally:
         connection.close()

@@ -70,6 +70,7 @@ def test_a_finished_scan_appears_with_everything_the_list_shows(client: TestClie
     assert scan == {
         "id": scan_id, "project_name": "sample-app", "source": "package-lock.json", "source_type": "upload",
         "status": "completed", "project_score": 63, "project_label": "High", "vulnerable_packages": 2,
+        "signals_checked": False, "malware_packages": None,  # a Part 1 scan: the Part 2 checks were not run
     }
 
 

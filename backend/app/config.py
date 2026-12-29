@@ -23,6 +23,7 @@ WEIGHT_TYPOSQUAT = 0.15
 WEIGHT_HEALTH = 0.15
 SIGNAL_GROUP_WEIGHTS = {"behaviour": WEIGHT_BEHAVIOUR, "typosquat": WEIGHT_TYPOSQUAT, "health": WEIGHT_HEALTH}
 MALICIOUS_SCORE = 100
+SIGNALS_VERSION = 1   # stored on a scan that ran the Part 2 checks; an old scan has none (NULL), which reads as "not run"
 
 # --- Part 2: supply chain signals (see app/signals/) ---
 # Every signal belongs to one group. Phase 2 Step 7 gives each group its own weight in the package score.

@@ -52,6 +52,7 @@ def test_an_older_database_gets_the_new_refresh_token_column() -> None:
     connection = connect()
     connection.execute("DROP TABLE IF EXISTS refresh_tokens")
     connection.execute("CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, family_id TEXT, expires_at TEXT)")
+    connection.execute("PRAGMA user_version = 0")  # a database from before numbered upgrades existed
     connection.commit()
     connection.close()
 

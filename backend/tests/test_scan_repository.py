@@ -49,6 +49,8 @@ def test_completed_scan_round_trips_every_field_the_dashboard_needs() -> None:
     assert scan["summary"] == {
         "project_score": 63, "project_label": "High", "total_packages": 9,
         "vulnerable_packages": 2, "critical_issues": 1,
+        "signals_checked": False, "malware_packages": None, "incomplete_packages": None, "unchecked_count": None,
+        "skipped_for_time_count": None, "unavailable_count": None, "partial_count": None,  # a Part 1 scan: "not run", never 0
     }
     assert len(scan["packages"]) == 9
     assert scan["packages"][0]["key"] == "ms@2.0.0"  # riskiest first

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.config import (
+    SIGNALS_VERSION,
     STAGE_DONE,
     STATUS_COMPLETED,
     STATUS_FAILED,
@@ -14,7 +15,7 @@ from app.config import (
     STATUS_RUNNING,
     STUCK_SCAN_MINUTES,
 )
-from app.models import RiskReport, Vulnerability
+from app.models import PackageRisk, RiskReport, SignalChecks, Vulnerability
 
 
 def current_time() -> str:
@@ -56,35 +57,42 @@ def save_completed_scan(
     report: RiskReport,
     findings: dict[str, list[Vulnerability]],
     warning: str | None = None,
+    signals_checked: bool = False,
 ) -> None:
     """Save the finished results in ONE transaction (all rows are saved, or none).
 
     Takes: the report from Step 4 and the vulnerabilities from Steps 2-3.
+    `signals_checked=True` means the Part 2 checks (malware, registry facts, warning signs) were run for this scan: their
+    results are saved too. Left False (Part 1 callers), those columns stay empty, which the API reads as "not run".
     """
     with connection:  # commits on success, rolls back if anything below fails
         connection.execute(
             """UPDATE scans SET status = ?, stage = ?, warning = ?, project_name = ?, project_score = ?,
                project_label = ?, total_packages = ?, vulnerable_packages = ?, critical_issues = ?,
-               fixes_json = ?, completed_at = ? WHERE id = ?""",
+               fixes_json = ?, signals_version = ?, completed_at = ? WHERE id = ?""",
             (
                 STATUS_COMPLETED, STAGE_DONE, warning, report.project_name, report.project_score,
                 report.project_label, report.total_packages, report.vulnerable_packages,
                 report.critical_issues, json.dumps([asdict(fix) for fix in report.fixes]),
-                current_time(), scan_id,
+                SIGNALS_VERSION if signals_checked else None, current_time(), scan_id,
             ),
         )
         connection.executemany(
             """INSERT INTO packages (scan_id, package_key, name, version, is_direct, score, label,
-               highest_cvss, highest_epss, vulnerability_count, introduced_via_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               highest_cvss, highest_epss, vulnerability_count, introduced_via_json,
+               incomplete, incomplete_reasons_json, score_parts_json, malware_checked, registry_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
                 (
                     scan_id, risk.key, risk.name, risk.version, int(risk.is_direct), risk.score, risk.label,
                     risk.highest_cvss, risk.highest_epss, risk.vulnerability_count, json.dumps(risk.introduced_via),
+                    *phase_2_columns(risk, signals_checked),
                 )
                 for risk in report.package_risks
             ],
         )
+        if signals_checked:
+            save_signal_results(connection, scan_id, report.package_risks)
         connection.executemany(
             """INSERT INTO findings (scan_id, package_key, vulnerability_id, aliases_json, summary, description,
                cvss_score, cvss_vector, cvss_is_estimated, severity_label, epss_score, fixed_version)
@@ -101,6 +109,47 @@ def save_completed_scan(
         )
 
 
+def phase_2_columns(risk: PackageRisk, signals_checked: bool) -> tuple:
+    """(incomplete, incomplete reasons, score breakdown, malware checked, registry status) for the packages row.
+    All None for a scan that did not run the Part 2 checks. If a package has no check record in a scan that did, it is
+    saved as NOT checked (fail closed), never as complete."""
+    if not signals_checked:
+        return (None, None, None, None, None)
+    checks = risk.checks or SignalChecks(malware_checked=False, registry="unavailable")
+    parts = [{"label": part.label, "points": part.points, "detail": part.detail} for part in risk.score_parts]
+    incomplete = risk.incomplete or risk.checks is None
+    reasons = risk.incomplete_reasons or (["The Part 2 checks were not recorded for this package."] if risk.checks is None else [])
+    return (int(incomplete), json.dumps(reasons), json.dumps(parts), int(checks.malware_checked), checks.registry)
+
+
+def save_signal_results(connection: sqlite3.Connection, scan_id: int, package_risks: list[PackageRisk]) -> None:
+    """Save every warning flag and malware finding. Runs inside the caller's transaction."""
+    from app.scoring.signal_score import default_category_of  # imported late: it loads every signal
+
+    def category(signal_id: str) -> str:
+        try:
+            return default_category_of(signal_id)
+        except KeyError:
+            return "unknown"
+
+    connection.executemany(
+        "INSERT INTO signal_flags (scan_id, package_key, signal_id, category, points, reason) VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (scan_id, risk.key, flag.signal_id, category(flag.signal_id), flag.points, flag.reason)
+            for risk in package_risks
+            for flag in risk.flags
+        ],
+    )
+    connection.executemany(
+        "INSERT INTO malware_findings (scan_id, package_key, ids_json, summary, urls_json, message) VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (scan_id, risk.key, json.dumps(list(risk.malicious.ids)), risk.malicious.summary, json.dumps(list(risk.malicious.urls)), risk.malicious.message)
+            for risk in package_risks
+            if risk.malicious is not None
+        ],
+    )
+
+
 def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int, offset: int) -> dict[str, Any]:
     """One page of a user's scan history, newest first, plus how many scans they have in total.
 
@@ -109,7 +158,8 @@ def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int
     """
     total = connection.execute("SELECT COUNT(*) FROM scans WHERE user_id = ?", (user_id,)).fetchone()[0]
     rows = connection.execute(
-        """SELECT id, project_name, source, created_at, status, project_score, project_label, vulnerable_packages
+        """SELECT id, project_name, source, created_at, status, project_score, project_label, vulnerable_packages,
+                  signals_version, (SELECT COUNT(*) FROM malware_findings WHERE scan_id = scans.id) AS malware_packages
            FROM scans WHERE user_id = ?
            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",  # id breaks ties within the same second
         (user_id, limit, offset),
@@ -126,6 +176,8 @@ def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int
             "project_score": row["project_score"],  # None until the scan has completed
             "project_label": row["project_label"],
             "vulnerable_packages": row["vulnerable_packages"],
+            "signals_checked": row["signals_version"] is not None,  # False = an older scan: the Part 2 checks were not run
+            "malware_packages": row["malware_packages"] if row["signals_version"] is not None else None,
         }
         for row in rows
     ]
@@ -201,18 +253,45 @@ def get_scan(connection: sqlite3.Connection, scan_id: int) -> dict[str, Any] | N
         "critical_issues": scan["critical_issues"],
     }
     result["fixes"] = json.loads(scan["fixes_json"] or "[]")
-    result["packages"] = load_packages(connection, scan_id)
+    signals_checked = scan["signals_version"] is not None
+    result["packages"] = load_packages(connection, scan_id, signals_checked)
+    result["summary"].update(signals_summary(result["packages"], signals_checked))
     result["vulnerabilities"] = load_vulnerabilities(connection, scan_id, result["packages"])
     return result
 
 
-def load_packages(connection: sqlite3.Connection, scan_id: int) -> list[dict[str, Any]]:
-    """Every package of a scan, riskiest first."""
+def signals_summary(packages: list[dict[str, Any]], signals_checked: bool) -> dict[str, Any]:
+    """The Part 2 numbers for the summary cards. For an older scan every count is None: "unknown", never 0."""
+    if not signals_checked:
+        return {
+            "signals_checked": False, "malware_packages": None, "incomplete_packages": None, "unchecked_count": None,
+            "skipped_for_time_count": None, "unavailable_count": None, "partial_count": None,
+        }
+    return {
+        "signals_checked": True,
+        "malware_packages": sum(1 for package in packages if package["malicious"] is not None),
+        "incomplete_packages": sum(1 for package in packages if package["incomplete"]),
+        "unchecked_count": sum(1 for package in packages if package["malware_checked"] is False),  # malware check not done
+        "skipped_for_time_count": sum(1 for package in packages if package["registry_status"] == "skipped"),
+        "unavailable_count": sum(1 for package in packages if package["registry_status"] == "unavailable"),
+        "partial_count": sum(1 for package in packages if package["registry_status"] == "partial"),
+    }
+
+
+def load_packages(connection: sqlite3.Connection, scan_id: int, signals_checked: bool = False) -> list[dict[str, Any]]:
+    """Every package of a scan, riskiest first.
+
+    For a scan that ran the Part 2 checks each package also has its flags, malware finding, incomplete notes and score
+    breakdown. For an older scan those fields are None (not []): "not checked" must never look like "nothing found".
+    """
     rows = connection.execute(
         "SELECT * FROM packages WHERE scan_id = ? ORDER BY score DESC, name, version", (scan_id,)
     ).fetchall()
-    return [
-        {
+    flags_by_key = load_flags(connection, scan_id) if signals_checked else {}
+    malware_by_key = load_malware(connection, scan_id) if signals_checked else {}
+    packages = []
+    for row in rows:
+        package = {
             "key": row["package_key"],
             "name": row["name"],
             "version": row["version"],
@@ -223,9 +302,44 @@ def load_packages(connection: sqlite3.Connection, scan_id: int) -> list[dict[str
             "highest_epss": row["highest_epss"],
             "vulnerability_count": row["vulnerability_count"],
             "introduced_via": json.loads(row["introduced_via_json"]),
+            "flags": None, "malicious": None, "incomplete": None, "incomplete_reasons": None,
+            "score_parts": None, "malware_checked": None, "registry_status": None,
         }
-        for row in rows
-    ]
+        if signals_checked:
+            package.update(
+                flags=flags_by_key.get(row["package_key"], []),
+                malicious=malware_by_key.get(row["package_key"]),
+                incomplete=bool(row["incomplete"]) if row["incomplete"] is not None else True,  # unknown = incomplete
+                incomplete_reasons=json.loads(row["incomplete_reasons_json"] or "[]"),
+                score_parts=[{**part, "points": round(part["points"], 2)} for part in json.loads(row["score_parts_json"] or "[]")],
+                malware_checked=bool(row["malware_checked"]) if row["malware_checked"] is not None else False,
+                registry_status=row["registry_status"] or "unavailable",
+            )
+        packages.append(package)
+    return packages
+
+
+def load_flags(connection: sqlite3.Connection, scan_id: int) -> dict[str, list[dict[str, Any]]]:
+    """The warning flags of a scan, grouped by package, strongest first. `reason` is untrusted text."""
+    flags: dict[str, list[dict[str, Any]]] = {}
+    for row in connection.execute("SELECT * FROM signal_flags WHERE scan_id = ? ORDER BY points DESC, id", (scan_id,)):
+        flags.setdefault(row["package_key"], []).append(
+            {"signal_id": row["signal_id"], "category": row["category"], "points": row["points"], "reason": row["reason"]}
+        )
+    return flags
+
+
+def load_malware(connection: sqlite3.Connection, scan_id: int) -> dict[str, dict[str, Any]]:
+    """The malware findings of a scan, by package: {"flatmap-stream@0.1.1": {"ids": [...], "summary": ..., ...}}."""
+    return {
+        row["package_key"]: {
+            "ids": json.loads(row["ids_json"]),
+            "summary": row["summary"],
+            "urls": json.loads(row["urls_json"]),
+            "message": row["message"],
+        }
+        for row in connection.execute("SELECT * FROM malware_findings WHERE scan_id = ?", (scan_id,))
+    }
 
 
 def load_vulnerabilities(
