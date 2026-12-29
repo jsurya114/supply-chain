@@ -342,6 +342,25 @@ def test_if_even_the_small_document_is_too_big_the_package_is_unavailable_not_cl
     assert cache.get(("registry_metadata", "lodash", "4.17.21")) is None
 
 
+def test_a_version_the_small_document_service_does_not_list_is_partial_not_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "REGISTRY_MAX_RESPONSE_BYTES", 1000)  # the history is "too big", so the version document is used
+
+    result = look_up([package("lodash", "9.9.9")], FakeRegistry())  # the fake has no such version document: HTTP 404
+
+    assert result.partial == ["lodash@9.9.9"] and result.unavailable == []
+
+
+@pytest.mark.parametrize("answer", [{}, {"name": "lodash"}, {"versions": "none"}, [], "text", 5])
+def test_a_registry_answer_without_a_list_of_versions_is_unavailable_and_not_remembered(answer: object) -> None:
+    cache = LookupCache()
+    registry = FakeRegistry(override=lambda request: httpx.Response(200, json=answer) if request.url.host == "registry.npmjs.org" else None)
+
+    result = look_up([package("lodash", "4.17.21")], registry, cache)
+
+    assert result.unavailable == ["lodash@4.17.21"]
+    assert cache.get(("registry_metadata", "lodash", "4.17.21")) is None
+
+
 def test_the_size_limit_counts_what_is_actually_received_even_without_a_content_length() -> None:
     def endless() -> "iter":
         for _ in range(100):
@@ -386,7 +405,7 @@ def test_odd_names_and_versions_never_reach_a_web_address(name: str, version: st
     result = look_up([package(name, version)], registry)
 
     assert registry.requests == []
-    assert result.unavailable == []
+    assert result.unavailable == [f"{name}@{version}"]  # not checked, so never shown as clean
     assert result.metadata[f"{name}@{version}"].release_count is None
 
 

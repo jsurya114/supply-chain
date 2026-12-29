@@ -116,17 +116,20 @@ def find_package_metadata(
     unique_packages = {package.key: package for package in packages}
 
     metadata: dict[str, PackageMetadata] = {}
+    not_checkable: list[str] = []
     versions_to_ask: dict[str, list[str]] = {}  # package name -> the versions of it we have not remembered
     for key, package in unique_packages.items():
         remembered = cache.get(("registry_metadata", package.name, package.version))
         if remembered is not None:
             metadata[key] = remembered
         elif not is_safe_to_request(package.name, package.version):
-            metadata[key] = build_empty_metadata(package.name, package.version, fetched_at)  # no request is made at all
+            # No request is made at all. It was not checked, so it is listed as unavailable and never looks clean.
+            metadata[key] = build_empty_metadata(package.name, package.version, fetched_at)
+            not_checkable.append(key)
         else:
             versions_to_ask.setdefault(package.name, []).append(package.version)
 
-    unavailable: list[str] = []
+    unavailable: list[str] = list(not_checkable)
     skipped_for_time: list[str] = []
     if versions_to_ask:
         owns_client = http_client is None
@@ -206,6 +209,11 @@ def look_up_one_package(
         guard.record_failure()
         return {version: None for version in versions}
 
+    if not isinstance(history, dict) or not isinstance(history.get("versions"), dict):
+        logger.warning("npm registry gave an unexpected answer for %s (no list of versions).", name)
+        guard.record_failure()
+        return {version: None for version in versions}  # unavailable and not remembered; never a card that looks clean
+
     guard.record_success()
     return {
         version: build_metadata_from_history(name, version, history, weekly_downloads, fetched_at) for version in versions
@@ -224,8 +232,9 @@ def look_up_versions_one_by_one(
         try:
             document = get_json(client, registry_address(name, version), config.REGISTRY_VERSION_MAX_RESPONSE_BYTES)
         except PackageNotFound:
+            # The package exists (its history was too big to read) but this version is not listed: incomplete, not clean.
             guard.record_success()
-            cards[version] = build_empty_metadata(name, version, fetched_at, weekly_downloads)
+            cards[version] = build_empty_metadata(name, version, fetched_at, weekly_downloads, partial=True)
         except (RequestRejected, ResponseTooLarge) as problem:
             logger.warning("npm registry gave no usable answer for %s@%s: %s", name, version, problem)
             guard.record_success()

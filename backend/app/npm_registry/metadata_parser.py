@@ -28,7 +28,7 @@ def build_metadata_from_history(
 
     this_version = versions.get(version) if isinstance(versions.get(version), dict) else None
     version_fields = read_version_fields(this_version, history) if this_version is not None else {}
-    version_not_listed = bool(versions) and this_version is None  # we know the package but not this version: its checks are incomplete
+    version_not_listed = this_version is None  # this version is not in the history: its checks are incomplete, never "clean"
 
     return PackageMetadata(
         name=name,
@@ -59,9 +59,14 @@ def build_metadata_from_version_document(
     )
 
 
-def build_empty_metadata(name: str, version: str, fetched_at: datetime, weekly_downloads: int | None = None) -> PackageMetadata:
-    """A card with nothing known: the registry is down, or has never heard of the package."""
-    return PackageMetadata(name=name, version=version, fetched_at=fetched_at, weekly_downloads=weekly_downloads)
+def build_empty_metadata(
+    name: str, version: str, fetched_at: datetime, weekly_downloads: int | None = None, partial: bool = False
+) -> PackageMetadata:
+    """A card with nothing known: the registry is down, or has never heard of the package.
+
+    `partial=True` is for a package the registry DOES know but whose version it could not show us.
+    """
+    return PackageMetadata(name=name, version=version, fetched_at=fetched_at, weekly_downloads=weekly_downloads, partial=partial)
 
 
 # ---------- facts about one version ----------
