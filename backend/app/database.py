@@ -180,9 +180,26 @@ CREATE INDEX IF NOT EXISTS idx_signal_flags_scan_id ON signal_flags(scan_id);
 CREATE INDEX IF NOT EXISTS idx_malware_findings_scan_id ON malware_findings(scan_id);
 """
 
+def add_login_attempts(connection: sqlite3.Connection) -> None:
+    """Phase 2, Step 8: failed logins, kept in the database so the limit survives a restart (and works with several workers).
+    Only a keyed hash of the email or address is stored, never the email itself (an unknown email is counted too)."""
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,            -- "email" or "ip"
+            key_hash TEXT NOT NULL,
+            attempted_at TEXT NOT NULL     -- UTC, ISO format, one row per FAILED login
+        );
+        CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup ON login_attempts(kind, key_hash, attempted_at);
+        """
+    )
+
+
 MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, add_refresh_token_rotated_at),
     (2, add_supply_chain_storage),
+    (3, add_login_attempts),
 ]
 
 

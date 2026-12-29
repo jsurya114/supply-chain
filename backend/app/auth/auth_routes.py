@@ -6,12 +6,13 @@
 #   GET  /api/auth/me         the signed-in user (needs a day pass)
 import sqlite3
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app import config
 from app.auth.dependencies import get_current_user
+from app.auth import login_limiter
 from app.auth.errors import AuthValidationError, TokenError
 from app.auth.passwords import get_dummy_hash, hash_password, verify_password
 from app.auth.sessions import SessionTokens, end_session, refresh_session, start_session
@@ -103,20 +104,32 @@ def session_response_body(user: User, tokens: SessionTokens) -> dict:
 
 
 @router.post("/login")
-def login(request: LoginRequest, response: Response, connection: sqlite3.Connection = Depends(get_db)) -> dict:
+def login(
+    request: LoginRequest, http_request: Request, response: Response, connection: sqlite3.Connection = Depends(get_db)
+) -> dict:
     """Check email + password. Returns the day pass in JSON and sets the membership card cookie.
 
+    Too many failed tries for this email, or from this address, get 429 with a Retry-After header, and the password is not
+    even checked (a right password during a lockout is refused too).
     Returns: {"access_token": "...", "token_type": "bearer", "expires_in": 900, "user": {...}}
     """
-    user = get_user_by_email(connection, normalize_email(request.email))
+    email = normalize_email(request.email)
+    ip = login_limiter.client_ip(http_request)
+    wait = login_limiter.seconds_until_allowed(connection, email, ip)
+    if wait:
+        raise HTTPException(status_code=429, detail=login_limiter.too_many_attempts_message(wait), headers={"Retry-After": str(wait)})
+
+    user = get_user_by_email(connection, email)
 
     # Always do one password check, even for unknown emails, so timing reveals nothing.
     stored_hash = user.password_hash if user else get_dummy_hash()
     password_is_correct = verify_password(request.password, stored_hash)
 
     if user is None or not password_is_correct:
+        login_limiter.record_failure(connection, email, ip)  # an unknown email is counted too, so nothing is revealed
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_MESSAGE)
 
+    login_limiter.clear_email_failures(connection, email)
     tokens = start_session(connection, user)
     set_refresh_cookie(response, tokens.refresh_token)
     return session_response_body(user, tokens)

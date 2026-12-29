@@ -124,6 +124,33 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 # The exact address of the website allowed to call this API with cookies (CORS).
 # Never "*": browsers refuse "*" together with cookies, and it would be unsafe anyway.
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+
+
+def positive_int_from_environment(name: str, default: int) -> int:
+    """Read a whole number of 1 or more from an environment variable. A wrong value stops the server at start-up with a
+    clear message (a typo should not silently switch a protection off).
+    Example: LOGIN_MAX_FAILURES_PER_EMAIL=10 -> 10; unset -> the default; "abc" or "0" -> RuntimeError."""
+    text = os.getenv(name, "").strip()
+    if not text:
+        return default
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise RuntimeError(f"{name} must be a whole number of 1 or more (got {text!r}).")
+    return value
+
+
+# Login attempt limiting (app/auth/login_limiter.py). Only FAILED logins count. All three can be changed with environment
+# variables, for example to relax them during a demo when a whole lab shares one IP address (see .env.example).
+LOGIN_MAX_FAILURES_PER_EMAIL = positive_int_from_environment("LOGIN_MAX_FAILURES_PER_EMAIL", 5)
+LOGIN_MAX_FAILURES_PER_IP = positive_int_from_environment("LOGIN_MAX_FAILURES_PER_IP", 20)
+LOGIN_WINDOW_MINUTES = positive_int_from_environment("LOGIN_WINDOW_MINUTES", 15)
+# Behind a reverse proxy every request seems to come from the proxy, so the real address is in X-Forwarded-For. A client can
+# write that header itself, so it is believed ONLY when this is true, and then only the LAST address (the one our own
+# proxy added). Leave it false unless exactly one proxy you control sits in front of the app.
+LOGIN_TRUST_PROXY_HEADERS = os.getenv("LOGIN_TRUST_PROXY_HEADERS", "false").lower() == "true"
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_BYTES = 72        # bcrypt silently ignores anything past 72 bytes, so we refuse longer ones
 BCRYPT_ROUNDS = 12             # how slow hashing is on purpose (higher = harder to brute-force)

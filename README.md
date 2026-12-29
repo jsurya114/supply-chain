@@ -239,13 +239,13 @@ docs/screenshots/     the pictures in this file
 | Method and path | Sign-in needed | What it does |
 |---|---|---|
 | `POST /api/auth/register` | no | creates an account `{name, email, password}` |
-| `POST /api/auth/login` | no | returns a 15-minute access token and sets a refresh cookie |
+| `POST /api/auth/login` | no | returns a 15-minute access token and sets a refresh cookie. Too many wrong tries give `429` with a `Retry-After` header (see Security notes) |
 | `POST /api/auth/refresh` | cookie | swaps the cookie for a new access token and a new cookie |
 | `POST /api/auth/logout` | cookie | cancels the refresh token and clears the cookie |
 | `GET /api/auth/me` | yes | the signed-in user |
 | `POST /api/scan` | yes | uploads a file, returns `{scan_id}` at once |
 | `POST /api/scan/github` | yes | scans `{url}`; the downloaded copy is deleted afterwards |
-| `GET /api/scan/{id}` | yes | progress while running, full result when done |
+| `GET /api/scan/{id}` | yes | progress while running, full result when done. A finished scan has, per package: `flags` (warning signs, each with `signal_id`, `category`, `points`, `reason`), `malicious` (confirmed malware report: `ids`, `urls`, `message`, or `null`), `incomplete` and `incomplete_reasons`, `score_parts` (how the score was built), `malware_checked` and `registry_status` (`complete`, `partial`, `unavailable` or `skipped`). The `summary` has `signals_checked`, `malware_packages`, `incomplete_packages`, `unchecked_count`, `skipped_for_time_count`, `unavailable_count` and `partial_count`. For scans made before the supply chain checks existed, all of these are `null` (or `false` for `signals_checked`): "not run", never "clean" |
 | `GET /api/scans` | yes | your scan history, newest first: `?limit=20&offset=0` (limit 1 to 100), returns `{scans, total}` |
 | `DELETE /api/scan/{id}` | yes | deletes one of your scans (204). A scan that is still running gives 409 |
 
@@ -258,6 +258,14 @@ against a running server.
 - **Two tokens, like a gym.** The access token is a 15-minute day pass kept only in the browser's memory.
   The refresh token is a 7-day membership card in an `httpOnly`, `SameSite=Strict` cookie that page scripts cannot read.
   The database stores only a hash of it.
+- **Login limiting.** Only wrong logins count. After 5 wrong tries for one email, or 20 from one IP address, within 15 minutes,
+  further tries get `429` with `Retry-After`, and the password is not even checked (so a right password during a lockout
+  is refused too). Unknown emails are counted the same way with the same message, so nothing reveals who has an account.
+  A correct login clears that email's counter (not the IP's). The numbers are stored in the database as keyed hashes, never
+  as emails or addresses. `X-Forwarded-For` is ignored unless `LOGIN_TRUST_PROXY_HEADERS=true` (then only its last address
+  is used). The limits and the window can be changed in `backend/.env` (`LOGIN_MAX_FAILURES_PER_EMAIL`,
+  `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_WINDOW_MINUTES`), for example when a whole college lab shares one IP during a demo.
+  Limiting by email means someone could deliberately lock a known email out for 15 minutes. That trade-off is accepted for this project.
 - Every refresh swaps the card for a new one. If an old card shows up again, it may have been copied, so that
   whole login is cancelled. Logging out cancels it on the server.
 - So that two open tabs don't sign each other out, tabs take turns refreshing, and a card swapped in the last
