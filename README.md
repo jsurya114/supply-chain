@@ -175,6 +175,8 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   inside `setup.js` is not caught. Health flags (new package, changed publisher, very few downloads, abandoned) are
   true for many honest packages too: for example, `redux`, `destroy` and `toidentifier` are flagged for a normal
   hand-over of maintainers. Unknown data is never flagged, and each flag adds only a few points.
+  A list of dangerous patterns can never be complete: a determined author can spell the same thing in a way we do not
+  match, so a package with no install-script flag is not proven safe.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
   which can break things. A fix may also be a big version jump, so test your app afterwards.
 - **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists

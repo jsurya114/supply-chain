@@ -8,6 +8,7 @@
 # LIMITS (on purpose): a script that only says "node setup.js" is not flagged, even if setup.js is bad; looking inside
 # the package files is Step 6 (optional). Hidden or unusual spellings can slip past a pattern list.
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -20,11 +21,20 @@ from app.signals.registry import register_signal
 # regular expression that rescans the text for each repeat. The test "a hostile script cannot make the checks slow" guards it.
 
 DOWNLOADER = re.compile(r"\b(?:curl|wget)\b", re.IGNORECASE)
-RUNNER_START = re.compile(r"\s*(?:sudo\s+)?(?:\S*/)?(?:sh|bash|zsh|dash|ksh|node|nodejs|python[0-9.]*|perl|ruby)\b", re.IGNORECASE)
-RUN_FILE_START = re.compile(r"\s*(?:\./\S|(?:sh|bash|zsh|node|nodejs|python[0-9.]*|perl|ruby)\s+\S)", re.IGNORECASE)
+INTERPRETERS = r"(?:sh|bash|zsh|dash|ksh|node|nodejs|python[0-9.]*|perl|ruby)"  # ONE list, used by every check below
+# Words that only start another command: `sudo -E bash`, `env X=1 node`, `exec sh`, `nohup sh`, `xargs sh` ...
+WRAPPER = re.compile(r"\s*(?:sudo|env|exec|nohup|xargs|command|time|nice)\b(?:\s+(?:-\S+|[A-Za-z_]\w*=\S*))*", re.IGNORECASE)
+INTERPRETER_START = re.compile(rf"\s*(?:\S*/)?{INTERPRETERS}\b", re.IGNORECASE)
+# What running a downloaded file looks like: ./x  /tmp/x  ~/x  ../x  source x  . x  bash x  node x ...
+RUN_FILE_START = re.compile(rf"\s*(?:(?:\.{{1,2}}|~)?/\S|(?:source|\.)\s+\S|(?:\S*/)?{INTERPRETERS}\s+\S)", re.IGNORECASE)
 MAKE_EXECUTABLE = re.compile(r"\bchmod\s+(?:[ugoa]*\+[rw]*x|[0-7]{3,4})\b", re.IGNORECASE)
-SHELL_ON_DOWNLOAD = re.compile(r"\b(?:sh|bash|zsh)\s+-c\s+[\"']?(?:\$\(|`)\s*(?:curl|wget)\b", re.IGNORECASE)
-NODE_WITH_CODE_FLAG = re.compile(r"\bnode(?:js)?\b[^;&|]{0,500}?\s(?:-e|-p|--eval|--print)\b", re.IGNORECASE)
+# eval $(curl ..), source $(curl ..), sh -c "$(curl ..)"  and  bash <(curl ..), source <(curl ..), . <(curl ..)
+RUNS_DOWNLOADED_TEXT = re.compile(
+    rf"(?:\beval|\bsource|(?<![\w.])\.|\b{INTERPRETERS}\s+-c)\s+[\"']?(?:\$\(|`)\s*(?:curl|wget)\b"
+    rf"|(?:\b{INTERPRETERS}|\bsource|(?<![\w.])\.)\s+<\(\s*(?:curl|wget)\b",
+    re.IGNORECASE,
+)
+NODE_WITH_CODE_FLAG = re.compile(r"\bnode(?:js)?\b[^;&|]{0,500}?\s(?:-e|-p|-pe|--eval|--print)(?=[\s=\"']|$)", re.IGNORECASE)
 WEB_ADDRESS = re.compile(r"https?://", re.IGNORECASE)
 POWERSHELL = re.compile(r"\b(?:powershell|pwsh)(?:\.exe)?\b", re.IGNORECASE)
 POWERSHELL_DANGER = re.compile(
@@ -34,7 +44,8 @@ POWERSHELL_DANGER = re.compile(
 BASE64_DECODE = re.compile(r"(?:base64\s+(?:-d\b|-D\b|--decode)|buffer\.from\([^)]{0,200}['\"]base64['\"]|\batob\s*\(|frombase64string)", re.IGNORECASE)
 RUNS_TEXT = re.compile(r"(?:\beval\b|new\s+function\s*\(|\|\s*(?:sh|bash|zsh|node)\b)", re.IGNORECASE)
 EVAL_CALL = re.compile(r"(?:\beval\s*\(|\bnew\s+function\s*\()", re.IGNORECASE)
-COMMAND_SEPARATORS = re.compile(r";|&&|\|\|")  # what ends one command and starts the next
+# What ends one command and starts the next: ;  &&  ||  and a single & (but not the & of 2>&1 or &>file).
+COMMAND_SEPARATORS = re.compile(r";|&&|\|\||(?<![>&])&(?![>&\d])")
 
 
 def commands_of(script_text: str, newline_means: str) -> list[str]:
@@ -42,12 +53,20 @@ def commands_of(script_text: str, newline_means: str) -> list[str]:
     return COMMAND_SEPARATORS.split(re.sub(r"[\r\n]+", newline_means, script_text))
 
 
+def without_wrappers(command: str) -> str:
+    """Skip words that only start another command. Example: "sudo -E env X=1 bash x" -> " bash x"."""
+    position = 0
+    while (wrapper := WRAPPER.match(command, position)) and wrapper.end() > position:
+        position = wrapper.end()
+    return command[position:]
+
+
 def pipes_download_into_runner(text: str) -> bool:
     """curl or wget, then (later in the same pipeline) a shell, node or python reading it: `curl x | sh`."""
     for command in commands_of(text, " "):
         seen_download = False
         for stage in command.split("|"):
-            if seen_download and RUNNER_START.match(stage):
+            if seen_download and INTERPRETER_START.match(without_wrappers(stage)):
                 return True
             seen_download = seen_download or bool(DOWNLOADER.search(stage))
     return False
@@ -68,7 +87,7 @@ def downloads_then_runs(text: str) -> bool:
     """A download, and then in a LATER command (or the same one) chmod +x on it or a run of a file: `curl -o x u && ./x`."""
     seen_download = False
     for command in commands_of(text, ";"):
-        if seen_download and (RUN_FILE_START.match(command) or MAKE_EXECUTABLE.search(command)):
+        if seen_download and (RUN_FILE_START.match(without_wrappers(command)) or MAKE_EXECUTABLE.search(command)):
             return True
         seen_download = seen_download or bool(DOWNLOADER.search(command))
     return False
@@ -94,7 +113,7 @@ def searching(regex: re.Pattern[str]) -> Callable[[str], bool]:
 
 PATTERNS = [
     ScriptPattern("curl or wget piped into a shell or interpreter", config.SCRIPT_POINTS_REMOTE_CODE, pipes_download_into_runner),
-    ScriptPattern("a shell run on the text curl or wget downloaded", config.SCRIPT_POINTS_REMOTE_CODE, searching(SHELL_ON_DOWNLOAD)),
+    ScriptPattern("runs the text curl or wget downloaded (eval, source, sh -c, <(...))", config.SCRIPT_POINTS_REMOTE_CODE, searching(RUNS_DOWNLOADED_TEXT)),
     ScriptPattern("node -e or -p running code that mentions a web address", config.SCRIPT_POINTS_REMOTE_CODE, node_code_flag_then_web_address),
     ScriptPattern("powershell with an encoded, downloading or hidden command", config.SCRIPT_POINTS_REMOTE_CODE, powershell_with_danger, hides=("powershell",)),
     ScriptPattern("downloads a file and then runs it or makes it executable", config.SCRIPT_POINTS_DOWNLOAD_AND_RUN, downloads_then_runs),
@@ -116,12 +135,26 @@ def matching_patterns(script_text: str) -> list[ScriptPattern]:
     return [item for item in found if item.name not in hidden]
 
 
+HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Zl", "Zp"}  # controls, invisible format marks (right-to-left!), lone surrogates, line breaks
+
+
+def visible_character(character: str) -> str:
+    """Spaces for plain white space; a visible escape like \\u202e for every other invisible character."""
+    if character in "\n\r\t":
+        return " "
+    if unicodedata.category(character) in HIDDEN_CATEGORIES:
+        code = ord(character)
+        return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
+    return character
+
+
 def printable(text: str) -> str:
-    """The script text made safe to show: control characters (new lines, escape codes) become spaces and it is cut short.
-    It is still untrusted TEXT: the screen must show it as plain text, never as HTML."""
-    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", text)
-    if len(cleaned) > config.SCRIPT_REASON_MAX_CHARS:
-        return cleaned[: config.SCRIPT_REASON_MAX_CHARS] + "..."
+    """The script text made safe to show: invisible and right-to-left characters become visible escapes, new lines become
+    spaces, and the text is cut short. It is still untrusted TEXT: the screen must show it as plain text, never as HTML."""
+    limit = config.SCRIPT_REASON_MAX_CHARS
+    cleaned = "".join(visible_character(character) for character in text[: limit + 1])  # no need to escape the part we cut
+    if len(text) > limit or len(cleaned) > limit:
+        return cleaned[:limit] + "..."
     return cleaned
 
 
