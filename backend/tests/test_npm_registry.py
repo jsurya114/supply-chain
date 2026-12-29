@@ -361,6 +361,17 @@ def test_a_registry_answer_without_a_list_of_versions_is_unavailable_and_not_rem
     assert cache.get(("registry_metadata", "lodash", "4.17.21")) is None
 
 
+def test_several_answers_without_versions_do_not_stop_the_lookup_of_other_packages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "REGISTRY_MAX_WORKERS", 1)  # one at a time, so the order is fixed
+    odd = [package(f"unpublished-{number}", "1.0.0") for number in range(config.REGISTRY_FAILURES_BEFORE_GIVING_UP + 2)]
+    registry = FakeRegistry(override=lambda request: httpx.Response(200, json={"name": "x"}) if "unpublished-" in request.url.path else None)
+
+    result = look_up(odd + [package("lodash", "4.17.21")], registry)
+
+    assert result.metadata["lodash@4.17.21"].release_count == 117  # still looked up after all the odd answers
+    assert len(result.unavailable) == len(odd) and "lodash@4.17.21" not in result.unavailable
+
+
 def test_the_size_limit_counts_what_is_actually_received_even_without_a_content_length() -> None:
     def endless() -> "iter":
         for _ in range(100):

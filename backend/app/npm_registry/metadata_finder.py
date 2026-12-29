@@ -211,7 +211,7 @@ def look_up_one_package(
 
     if not isinstance(history, dict) or not isinstance(history.get("versions"), dict):
         logger.warning("npm registry gave an unexpected answer for %s (no list of versions).", name)
-        guard.record_failure()
+        guard.record_success()  # the registry IS reachable; a few odd packages must not switch off the checks of all the others
         return {version: None for version in versions}  # unavailable and not remembered; never a card that looks clean
 
     guard.record_success()
