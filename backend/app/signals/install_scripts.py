@@ -24,15 +24,15 @@ DOWNLOADER = re.compile(r"\b(?:curl|wget)\b", re.IGNORECASE)
 INTERPRETERS = r"(?:sh|bash|zsh|dash|ksh|node|nodejs|python[0-9.]*|perl|ruby)"  # ONE list, used by every check below
 # Words that only start another command: `sudo -E bash`, `/usr/bin/env X=1 node`, `sudo -u root sh`, `nice -n 10 sh`,
 # `xargs -n 1 sh`, `exec sh`, `nohup sh`. Options that take a separate value are listed per wrapper.
+# The wrapper NAMES ignore capitals, but the option letters do not: `sudo -H` (no value) is not `sudo -h host`.
 WRAPPER = re.compile(
     r"\s*(?:\S*/)?(?:"
-    r"sudo(?:\s+(?:-[ugCDhpRrTtU]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"
-    r"|env(?:\s+(?:-[uCS]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"
-    r"|nice(?:\s+(?:-n\s+\S+|-\S+))*"
-    r"|xargs(?:\s+(?:-[nIPLsdE]\s+\S+|-\S+))*"
-    r"|(?:exec|nohup|command|time)(?:\s+(?:-\S+|[A-Za-z_]\w*=\S*))*"
-    r")(?=\s|$)",
-    re.IGNORECASE,
+    r"(?i:sudo)(?:\s+(?:-[ugCDhpRrTtU]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"
+    r"|(?i:env)(?:\s+(?:-[uC]\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*"      # env -S takes a whole command line: its text is read as the command
+    r"|(?i:nice)(?:\s+(?:-n\s+\S+|-\S+))*"
+    r"|(?i:xargs)(?:\s+(?:-[nIPLsdE]\s+\S+|-\S+))*"
+    r"|(?i:exec|nohup|command|time)(?:\s+(?:-\S+|[A-Za-z_]\w*=\S*))*"
+    r")(?=\s|$)"
 )
 INTERPRETER_START = re.compile(rf"\s*(?:\S*/)?{INTERPRETERS}\b", re.IGNORECASE)
 # What running a downloaded file looks like: ./x  /tmp/x  ~/x  ../x  source x  . x  bash x  node x ...
@@ -123,6 +123,14 @@ def split_script(script_text: str, newline_means: str, respect_quotes: bool = Tr
     return commands
 
 
+def both_splits(script_text: str, newline_means: str) -> list[list[list[str]]]:
+    """The commands as split WITH quote awareness and again WITHOUT it. A check looks at both: the first is right for
+    `curl "x?a=1&b=2" | sh`, the second sees inside `sh -c "curl u | sh"` and past a stray quote in a comment."""
+    aware = split_script(script_text, newline_means)
+    unaware = split_script(script_text, newline_means, respect_quotes=False)
+    return [aware] if aware == unaware else [aware, unaware]
+
+
 def without_wrappers(command: str) -> str:
     """Skip words that only start another command. Example: "sudo -E env X=1 bash x" -> " bash x"."""
     position = 0
@@ -133,12 +141,13 @@ def without_wrappers(command: str) -> str:
 
 def pipes_download_into_runner(text: str) -> bool:
     """curl or wget, then (later in the same pipeline) a shell, node or python reading it: `curl x | sh`."""
-    for stages in split_script(text, " "):
-        seen_download = False
-        for stage in stages:
-            if seen_download and INTERPRETER_START.match(without_wrappers(stage)):
-                return True
-            seen_download = seen_download or bool(DOWNLOADER.search(stage))
+    for commands in both_splits(text, " "):
+        for stages in commands:
+            seen_download = False
+            for stage in stages:
+                if seen_download and INTERPRETER_START.match(without_wrappers(stage)):
+                    return True
+                seen_download = seen_download or bool(DOWNLOADER.search(stage))
     return False
 
 
@@ -155,12 +164,13 @@ def powershell_with_danger(text: str) -> bool:
 
 def downloads_then_runs(text: str) -> bool:
     """A download, and then in a LATER command chmod +x on it or a run of a file: `curl -o x u && ./x`."""
-    seen_download = False
-    for stages in split_script(text, ";"):
-        command = "|".join(stages)
-        if seen_download and (RUN_FILE_START.match(without_wrappers(stages[0])) or MAKE_EXECUTABLE.search(command)):
-            return True
-        seen_download = seen_download or bool(DOWNLOADER.search(command))
+    for commands in both_splits(text, ";"):
+        seen_download = False
+        for stages in commands:
+            command = "|".join(stages)
+            if seen_download and (RUN_FILE_START.match(without_wrappers(stages[0])) or MAKE_EXECUTABLE.search(command)):
+                return True
+            seen_download = seen_download or bool(DOWNLOADER.search(command))
     return False
 
 
