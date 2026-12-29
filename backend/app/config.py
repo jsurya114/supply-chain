@@ -30,7 +30,8 @@ TYPOSQUAT_MAX_EDITS = 1                # one letter added, removed or changed, o
 TYPOSQUAT_POINTS_SWAPPED = 0.9         # "lodahs": two neighbouring letters swapped; very rarely an accident
 TYPOSQUAT_POINTS_ONE_EDIT = 0.8        # "lodsh": one letter added, removed or changed
 TYPOSQUAT_POINTS_SEPARATOR = 0.7       # "crossenv": same as "cross-env" apart from - _ . ; sometimes a real, different package
-TYPOSQUAT_SKIP_DOWNLOADS = 100_000     # a name this widely used each week is a real package, not a squat: no flag
+TYPOSQUAT_HIGH_DOWNLOADS = 100_000     # a name this widely used each week is probably a real package: points cut a lot, never to zero
+TYPOSQUAT_HIGH_FACTOR = 0.25           # ... by this factor. Download counts can be faked, so the flag is never fully removed.
 TYPOSQUAT_REDUCE_DOWNLOADS = 10_000    # between this and the line above, the points are cut ...
 TYPOSQUAT_REDUCED_FACTOR = 0.5         # ... by this factor. Unknown downloads change nothing.
 

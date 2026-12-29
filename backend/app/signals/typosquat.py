@@ -4,7 +4,7 @@
 #
 # LIMITS (on purpose, to keep false alarms low): look-alikes more than one letter away, and scope tricks (an unscoped
 # copy of a scoped name), are NOT detected. Names shorter than 5 letters are not compared. Only names on the bundled
-# popular list can be imitated as far as we know.
+# popular list can be imitated as far as we know. Many downloads only cut the points (never to zero): counts can be faked.
 from app import config
 from app.models import PackageMetadata, SignalFlag
 from app.signals.registry import register_signal
@@ -18,11 +18,12 @@ POINTS_BY_KIND = {
 
 
 def download_factor(weekly_downloads: int | None) -> float:
-    """A real package that many people download is not a squat. Unknown downloads change nothing (never hide a flag)."""
+    """Many downloads make a squat less likely, but never impossible: counts can be faked, so the factor is never 0.
+    Unknown downloads change nothing (never hide a flag)."""
     if weekly_downloads is None:
         return 1.0
-    if weekly_downloads >= config.TYPOSQUAT_SKIP_DOWNLOADS:
-        return 0.0
+    if weekly_downloads >= config.TYPOSQUAT_HIGH_DOWNLOADS:
+        return config.TYPOSQUAT_HIGH_FACTOR
     if weekly_downloads >= config.TYPOSQUAT_REDUCE_DOWNLOADS:
         return config.TYPOSQUAT_REDUCED_FACTOR
     return 1.0
@@ -46,6 +47,7 @@ def lookalike_name(metadata: PackageMetadata) -> list[SignalFlag]:
     if match is None:
         return []
     points = POINTS_BY_KIND[match.kind] * download_factor(metadata.weekly_downloads)
-    if points <= 0:
-        return []
-    return [SignalFlag("typosquat_lookalike_name", points, describe(metadata.name, match.popular_name, match.kind))]
+    reason = describe(metadata.name, match.popular_name, match.kind)
+    if metadata.weekly_downloads is not None:
+        reason += f" It has {metadata.weekly_downloads:,} downloads a week (download counts can be faked)."
+    return [SignalFlag("typosquat_lookalike_name", points, reason)]

@@ -192,11 +192,18 @@ def test_points_depend_on_the_kind_of_match() -> None:
     assert lookalike_name(card("crossenv"))[0].points == config.TYPOSQUAT_POINTS_SEPARATOR
 
 
-def test_many_weekly_downloads_remove_the_flag_and_some_reduce_it() -> None:
-    assert lookalike_name(card("lodahs", weekly_downloads=config.TYPOSQUAT_SKIP_DOWNLOADS)) == []
+def test_many_weekly_downloads_cut_the_points_but_never_remove_the_flag() -> None:
+    high = lookalike_name(card("lodahs", weekly_downloads=config.TYPOSQUAT_HIGH_DOWNLOADS))
+    assert high[0].points == pytest.approx(config.TYPOSQUAT_POINTS_SWAPPED * config.TYPOSQUAT_HIGH_FACTOR)
+    assert lookalike_name(card("lodahs", weekly_downloads=10**12))[0].points > 0  # even an absurd (faked) count
     reduced = lookalike_name(card("lodahs", weekly_downloads=config.TYPOSQUAT_REDUCE_DOWNLOADS))[0].points
     assert reduced == pytest.approx(config.TYPOSQUAT_POINTS_SWAPPED * config.TYPOSQUAT_REDUCED_FACTOR)
     assert lookalike_name(card("lodahs", weekly_downloads=12))[0].points == config.TYPOSQUAT_POINTS_SWAPPED
+
+
+def test_the_reason_shows_the_download_count_only_when_known() -> None:
+    assert "1,234,567 downloads a week" in lookalike_name(card("lodahs", weekly_downloads=1_234_567))[0].reason
+    assert "downloads" not in lookalike_name(card("lodahs", None))[0].reason
 
 
 def test_unknown_downloads_neither_raise_nor_hide_a_flag() -> None:
