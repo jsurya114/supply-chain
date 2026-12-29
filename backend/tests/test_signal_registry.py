@@ -191,3 +191,29 @@ def test_the_decorator_hands_the_function_back_so_it_can_be_called_directly() ->
 def test_the_config_categories_match_the_three_signal_inputs_of_the_formula() -> None:
     assert config.SIGNAL_CATEGORIES == ("behaviour", "typosquat", "health")
     assert (config.SIGNAL_MIN_POINTS, config.SIGNAL_MAX_POINTS) == (0.0, 1.0)
+
+
+def test_run_reporting_failures_names_the_signals_that_crashed_or_gave_a_bad_flag() -> None:
+    local = SignalRegistry()
+
+    @local.register("fine", category="health")
+    def fine(metadata):
+        return [SignalFlag("fine", 0.2, "a reason")]
+
+    @local.register("crashes", category="health")
+    def crashes(metadata):
+        raise RuntimeError("boom")
+
+    @local.register("not_a_list", category="behaviour")
+    def not_a_list(metadata):
+        return None
+
+    @local.register("bad_points", category="typosquat")
+    def bad_points(metadata):
+        return [SignalFlag("bad_points", 7.0, "too many points")]
+
+    flags, failed = local.run_reporting_failures(PackageMetadata(name="demo", version="1.0.0"))
+
+    assert [flag.signal_id for flag in flags] == ["fine"]
+    assert failed == ["crashes", "not_a_list", "bad_points"]
+    assert local.run(PackageMetadata(name="demo", version="1.0.0")) == flags  # run() still gives just the flags

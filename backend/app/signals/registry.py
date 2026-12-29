@@ -66,27 +66,40 @@ class SignalRegistry:
         """Run every signal on one package and return all the valid flags they raised.
 
         One broken signal must never stop a scan, so a signal that crashes, or that returns a bad flag,
-        is logged and skipped while the others carry on.
+        is logged and skipped while the others carry on. (Use run_reporting_failures() to also learn WHICH ones failed.)
+        """
+        return self.run_reporting_failures(metadata)[0]
+
+    def run_reporting_failures(self, metadata: PackageMetadata) -> tuple[list[SignalFlag], list[str]]:
+        """Like run(), but also returns the ids of the signals that crashed, returned the wrong kind of thing, or gave a
+        bad flag. A scan marks such a package incomplete: a signal that could not run must never look like "nothing found".
+
+        Example: run_reporting_failures(card) -> ([SignalFlag(...)], ["install_script_dangerous"])
         """
         flags: list[SignalFlag] = []
+        failed: list[str] = []
         for registered in self._signals.values():
             try:
                 produced = registered.function(metadata)
             except Exception:  # noqa: BLE001 - on purpose: any failure in one signal is contained here
                 logger.exception("Signal %r crashed on %s@%s and was skipped.", registered.signal_id, metadata.name, metadata.version)
+                failed.append(registered.signal_id)
                 continue
 
             if not isinstance(produced, list):
                 logger.warning("Signal %r returned %s instead of a list and was skipped.", registered.signal_id, type(produced).__name__)
+                failed.append(registered.signal_id)
                 continue
 
             for flag in produced:
                 problem = find_problem(flag, registered.signal_id)
                 if problem:
                     logger.warning("Signal %r gave a bad flag (%s) and it was dropped.", registered.signal_id, problem)
+                    if registered.signal_id not in failed:
+                        failed.append(registered.signal_id)
                     continue
                 flags.append(flag)
-        return flags
+        return flags, failed
 
 
 def find_problem(flag: object, signal_id: str) -> str | None:
@@ -112,3 +125,4 @@ def find_problem(flag: object, signal_id: str) -> str | None:
 registry = SignalRegistry()
 register_signal = registry.register
 run_signals = registry.run
+run_signals_reporting_failures = registry.run_reporting_failures

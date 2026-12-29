@@ -78,6 +78,8 @@ def incomplete_reasons(checks: SignalChecks | None) -> list[str]:
         reasons.append("The npm registry could not be reached, so health and install-script checks were not done.")
     elif checks.registry == "skipped":
         reasons.append("The registry lookup ran out of time before this package, so health and install-script checks were not done.")
+    if checks.signals_failed:
+        reasons.append(f"Some warning-sign checks failed to run ({', '.join(checks.signals_failed)}), so their result is unknown.")
     return reasons
 
 

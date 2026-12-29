@@ -141,18 +141,20 @@ def test_registry_facts_become_flags_with_a_reason_and_points(client: TestClient
     assert left_pad["score"] >= 5
 
 
-def test_a_crash_in_the_supply_chain_checks_still_finishes_the_scan_but_marks_everything_unchecked(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_crash_in_every_supply_chain_check_still_finishes_the_scan_but_marks_everything_unchecked(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(packages):
         raise RuntimeError("something unexpected")
 
+    monkeypatch.setattr(supply_chain_checks, "find_malicious", boom)
     monkeypatch.setattr(supply_chain_checks, "find_package_metadata", boom)
 
     result = scan(client)
 
     assert result["status"] == "completed" and "could not be completed" in result["warning"]
     assert result["summary"]["incomplete_packages"] == len(result["packages"]) == 3
-    assert all(package["malware_checked"] is False and package["incomplete"] is True and package["flags"] == [] for package in result["packages"])
-    assert result["summary"]["malware_packages"] == 0  # the number is 0 because nothing could be checked, and the scan says so
+    assert all(package["malware_checked"] is False and package["incomplete"] is True for package in result["packages"])
+    assert all(package["registry_status"] == "unavailable" for package in result["packages"])
+    assert result["summary"]["unchecked_count"] == 3  # the "0 malware packages" is shown next to "3 unchecked", never alone
 
 
 # ---------- the helper on its own ----------
@@ -174,3 +176,58 @@ def test_run_supply_chain_checks_reports_stages_flags_and_statuses(monkeypatch: 
     assert results.checks_by_key["lodahs@1.0.0"].registry == "partial"
     assert [flag.signal_id for flag in results.flags_by_key["lodahs@1.0.0"]] == ["typosquat_lookalike_name"]
     assert results.warning is None
+
+
+# ---------- one stage failing must not hide another stage's answer (found by review) ----------
+
+def test_a_registry_crash_keeps_the_malware_finding_that_was_already_found(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(packages):
+        raise RuntimeError("registry code crashed")
+
+    monkeypatch.setattr(supply_chain_checks, "find_package_metadata", boom)
+
+    result = scan(client)
+
+    flatmap = package_of(result, FLATMAP_KEY)
+    assert flatmap["malicious"]["ids"] == ["MAL-2025-20690"] and flatmap["score"] == 100  # NOT thrown away
+    assert flatmap["malware_checked"] is True and flatmap["registry_status"] == "unavailable" and flatmap["incomplete"] is True
+    assert result["summary"]["malware_packages"] == 1 and "could not be completed" in result["warning"]
+
+
+def test_a_malware_check_crash_marks_every_package_unchecked_but_still_reads_the_registry(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(packages):
+        raise RuntimeError("malware code crashed")
+
+    monkeypatch.setattr(supply_chain_checks, "find_malicious", boom)
+
+    result = scan(client)
+
+    assert all(package["malware_checked"] is False and package["incomplete"] is True for package in result["packages"])
+    assert all(package["registry_status"] == "complete" for package in result["packages"])
+    assert result["summary"]["unchecked_count"] == 3 and result["summary"]["malware_packages"] == 0
+    assert [flag["signal_id"] for flag in package_of(result, LODAHS_KEY)["flags"]] == ["typosquat_lookalike_name"]
+
+
+def test_a_progress_message_that_cannot_be_saved_does_not_stop_the_checks() -> None:
+    def failing_stage_recorder(stage: str) -> None:
+        raise RuntimeError("database is locked")
+
+    results = supply_chain_checks.run_supply_chain_checks([Package("lodahs", "1.0.0", True)], failing_stage_recorder)
+
+    assert results.checks_by_key["lodahs@1.0.0"].malware_checked is True
+    assert [flag.signal_id for flag in results.flags_by_key["lodahs@1.0.0"]] == ["typosquat_lookalike_name"]
+
+
+def test_a_signal_that_crashes_on_a_package_marks_that_package_incomplete_not_complete(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.signals import registry as signal_registry
+
+    original = signal_registry._signals["health_new_package"]
+    broken = type(original)(original.signal_id, original.category, lambda metadata: 1 / 0)
+    monkeypatch.setitem(signal_registry._signals, "health_new_package", broken)
+
+    result = scan(client)
+
+    lodahs = package_of(result, LODAHS_KEY)
+    assert lodahs["incomplete"] is True and lodahs["registry_status"] == "complete" and lodahs["malware_checked"] is True
+    assert "health_new_package" in " ".join(lodahs["incomplete_reasons"])
+    assert [flag["signal_id"] for flag in lodahs["flags"]] == ["typosquat_lookalike_name"]  # the other signals still ran

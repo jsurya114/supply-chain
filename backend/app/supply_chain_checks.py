@@ -12,7 +12,7 @@ from app.config import STAGE_CHECKING_MALWARE, STAGE_LOOKING_FOR_WARNING_SIGNS, 
 from app.malicious import find_malicious
 from app.models import MaliciousFinding, Package, PackageMetadata, SignalChecks, SignalFlag
 from app.npm_registry import find_package_metadata
-from app.signals import run_signals
+from app.signals import run_signals_reporting_failures
 
 logger = logging.getLogger(__name__)
 
@@ -44,28 +44,50 @@ def registry_status_of(key: str, card: PackageMetadata, lookup) -> str:
 
 
 def run_supply_chain_checks(packages: list[Package], on_stage: Callable[[str], None] | None = None) -> SupplyChainResults:
-    """Run the three checks. Never raises: a crash gives results where every package is marked unchecked."""
-    announce = on_stage or (lambda stage: None)
-    try:
-        announce(STAGE_CHECKING_MALWARE)
-        malware = find_malicious(packages)
-        announce(STAGE_READING_PACKAGE_FACTS)
-        registry = find_package_metadata(packages)
-        announce(STAGE_LOOKING_FOR_WARNING_SIGNS)
+    """Run the three checks. Never raises, and each stage is isolated: if the registry lookup crashes, a malware finding
+    already found is KEPT; if the malware check crashes, its packages are marked unchecked; if one signal crashes on one
+    package, only that package is marked incomplete. Nothing that failed is ever recorded as "nothing found".
+    """
+    results = SupplyChainResults()
 
-        results = SupplyChainResults(malicious_by_key=dict(malware.findings))
+    def announce(stage: str) -> None:
+        try:
+            if on_stage is not None:
+                on_stage(stage)
+        except Exception:  # noqa: BLE001 - a progress message must never stop the checks
+            logger.exception("Could not record the stage %s", stage)
+
+    announce(STAGE_CHECKING_MALWARE)
+    unchecked: set[str] | None = None  # None = the whole malware check crashed
+    try:
+        malware = find_malicious(packages)
+        results.malicious_by_key = dict(malware.findings)
         unchecked = set(malware.unchecked)
-        for package in packages:
-            card = registry.metadata.get(package.key) or PackageMetadata(name=package.name, version=package.version)
-            results.flags_by_key[package.key] = run_signals(card)  # the name check works even when the registry is down
-            results.checks_by_key[package.key] = SignalChecks(
-                malware_checked=package.key not in unchecked, registry=registry_status_of(package.key, card, registry)
-            )
-        return results
-    except Exception:  # noqa: BLE001 - on purpose: this must never take the whole scan down, and must never look clean
-        logger.exception("The supply chain checks crashed")
-        crashed = SupplyChainResults(warning=CHECKS_CRASHED_WARNING)
-        for package in packages:
-            crashed.flags_by_key[package.key] = []
-            crashed.checks_by_key[package.key] = SignalChecks(malware_checked=False, registry="unavailable")
-        return crashed
+    except Exception:  # noqa: BLE001 - see the docstring
+        logger.exception("The malware check crashed")
+        results.warning = CHECKS_CRASHED_WARNING
+
+    announce(STAGE_READING_PACKAGE_FACTS)
+    registry = None
+    try:
+        registry = find_package_metadata(packages)
+    except Exception:  # noqa: BLE001
+        logger.exception("The registry lookup crashed")
+        results.warning = CHECKS_CRASHED_WARNING
+
+    announce(STAGE_LOOKING_FOR_WARNING_SIGNS)
+    for package in packages:
+        card = (registry.metadata.get(package.key) if registry else None) or PackageMetadata(name=package.name, version=package.version)
+        try:
+            flags, failed_signals = run_signals_reporting_failures(card)  # the name check works even when the registry is down
+        except Exception:  # noqa: BLE001
+            logger.exception("The warning signs crashed on %s", package.key)
+            results.warning = CHECKS_CRASHED_WARNING
+            flags, failed_signals = [], ["all warning signs"]
+        results.flags_by_key[package.key] = flags
+        results.checks_by_key[package.key] = SignalChecks(
+            malware_checked=unchecked is not None and package.key not in unchecked,
+            registry=registry_status_of(package.key, card, registry) if registry else "unavailable",
+            signals_failed=tuple(failed_signals),
+        )
+    return results

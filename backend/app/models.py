@@ -118,6 +118,7 @@ class SignalChecks:
 
     malware_checked: bool = True
     registry: str = "complete"
+    signals_failed: tuple[str, ...] = ()   # ids of warning signals that crashed or gave a bad flag for this package
 
 
 @dataclass
