@@ -2,6 +2,7 @@
 # SQL is kept simple and standard so moving to PostgreSQL later is easy.
 # Every thread (request or background scan) opens its OWN connection.
 import logging
+import os
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime
@@ -192,6 +193,7 @@ def schema_version(connection: sqlite3.Connection) -> int:
 def back_up_database_file(connection: sqlite3.Connection) -> Path | None:
     """Before upgrading a database that already holds data, save a copy next to it:
     supply_chain.db -> supply_chain-backup-20261229-221500.db (ends in .db, so git ignores it like the original).
+    Old backups are never deleted by the app: delete them yourself once the upgrade is confirmed good.
 
     Uses SQLite's own backup, which gives a consistent copy. If the copy cannot be made we STOP: your scans are
     worth more than an upgrade. Returns the path, or None for a database with no file.
@@ -200,11 +202,16 @@ def back_up_database_file(connection: sqlite3.Connection) -> Path | None:
     if not source.exists():
         return None
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    target = source.with_name(f"{source.stem}-backup-{stamp}{source.suffix}")
     number = 1
-    while target.exists():
-        number += 1
-        target = source.with_name(f"{source.stem}-backup-{stamp}-{number}{source.suffix}")
+    while True:
+        suffix = "" if number == 1 else f"-{number}"
+        target = source.with_name(f"{source.stem}-backup-{stamp}{suffix}{source.suffix}")
+        try:
+            # The copy holds password and token hashes, so it is created for the owner only (0600) and never replaces a file.
+            os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            break
+        except FileExistsError:
+            number += 1
     copy = sqlite3.connect(target)
     try:
         connection.backup(copy)

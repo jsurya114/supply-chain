@@ -144,6 +144,23 @@ def test_a_phase_1_database_is_backed_up_first_and_the_copy_has_all_the_old_rows
     assert backup.name.endswith(".db")  # so .gitignore's *.db covers it like the original
 
 
+def test_the_backup_is_readable_by_its_owner_only_because_it_holds_password_hashes(phase_1_database: Path) -> None:
+    create_tables()
+
+    [backup] = backups_next_to(phase_1_database)
+    assert backup.stat().st_mode & 0o777 == 0o600
+
+
+def test_two_backups_in_the_same_second_do_not_overwrite_each_other(phase_1_database: Path) -> None:
+    connection = connect()
+    first = database.back_up_database_file(connection)
+    second = database.back_up_database_file(connection)
+    connection.close()
+
+    assert first != second and first.exists() and second.exists()
+    assert second.stat().st_mode & 0o777 == 0o600
+
+
 def test_upgrading_twice_changes_nothing_and_makes_no_second_backup(phase_1_database: Path) -> None:
     create_tables()
     before = table_shapes(phase_1_database)
