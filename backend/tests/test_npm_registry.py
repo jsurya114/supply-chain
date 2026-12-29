@@ -100,6 +100,7 @@ def test_a_version_the_registry_no_longer_lists_still_gets_the_package_level_fac
 
     assert card.first_published is not None and card.release_count == 117
     assert (card.publisher, card.previous_publisher, card.has_provenance, card.install_scripts) == (None, None, None, {})
+    assert card.partial is True  # this version's checks could not be made, so it must not look complete
 
 
 # ---------- remembering answers ----------
@@ -137,11 +138,13 @@ def test_an_unknown_package_gets_a_blank_card_which_is_remembered_but_is_not_an_
     assert second_registry.requests == []
 
 
-def test_a_refused_request_is_a_blank_card_not_an_outage() -> None:
-    result = look_up([package("lodash", "4.17.21")], FakeRegistry(override=lambda request: httpx.Response(403) if request.url.host == "registry.npmjs.org" else None))
+def test_a_refused_request_is_listed_as_unavailable_so_it_never_looks_clean() -> None:
+    cache = LookupCache()
+    result = look_up([package("lodash", "4.17.21")], FakeRegistry(override=lambda request: httpx.Response(403) if request.url.host == "registry.npmjs.org" else None), cache)
 
-    assert result.unavailable == []
+    assert result.unavailable == ["lodash@4.17.21"]
     assert result.metadata["lodash@4.17.21"].release_count is None
+    assert cache.get(("registry_metadata", "lodash", "4.17.21")) is None  # not remembered
 
 
 # ---------- retries ----------
@@ -328,6 +331,17 @@ def test_a_huge_history_falls_back_to_the_small_one_version_document(monkeypatch
     assert (card.first_published, card.release_count, card.maintainers, card.previous_publisher) == (None, None, None, None)
 
 
+def test_if_even_the_small_document_is_too_big_the_package_is_unavailable_not_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "REGISTRY_MAX_RESPONSE_BYTES", 1000)
+    monkeypatch.setattr(config, "REGISTRY_VERSION_MAX_RESPONSE_BYTES", 10)  # smaller than any real answer
+    cache = LookupCache()
+
+    result = look_up([package("lodash", "4.17.21")], FakeRegistry(), cache)
+
+    assert result.unavailable == ["lodash@4.17.21"]
+    assert cache.get(("registry_metadata", "lodash", "4.17.21")) is None
+
+
 def test_the_size_limit_counts_what_is_actually_received_even_without_a_content_length() -> None:
     def endless() -> "iter":
         for _ in range(100):
@@ -364,7 +378,7 @@ def test_get_json_raises_the_matching_error_for_each_kind_of_failure() -> None:
 
 @pytest.mark.parametrize(
     "name, version",
-    [("lodash/../../etc/passwd", "1.0.0"), ("lodash?x=1", "1.0.0"), ("Lodash", "1.0.0"), ("", "1.0.0"), ("lodash", "1.0.0/../../x"), ("lodash", "1.0.0 && curl evil")],
+    [("lodash", "1.0.0+/../../x"), ("lodash", "1.0.0+a/b"), ("lodash", "1.0.0+a b"), ("lodash/../../etc/passwd", "1.0.0"), ("lodash?x=1", "1.0.0"), ("Lodash", "1.0.0"), ("", "1.0.0"), ("lodash", "1.0.0/../../x"), ("lodash", "1.0.0 && curl evil")],
 )
 def test_odd_names_and_versions_never_reach_a_web_address(name: str, version: str) -> None:
     registry = FakeRegistry()
@@ -374,6 +388,18 @@ def test_odd_names_and_versions_never_reach_a_web_address(name: str, version: st
     assert registry.requests == []
     assert result.unavailable == []
     assert result.metadata[f"{name}@{version}"].release_count is None
+
+
+def test_a_version_with_build_metadata_is_asked_for_safely() -> None:
+    registry = FakeRegistry()
+
+    look_up([package("lodash", "4.17.21+build.5")], registry)
+
+    assert "https://registry.npmjs.org/lodash" in registry.requests  # the whole history is asked for, as for any version
+
+
+def test_a_version_can_never_add_a_path_part_to_the_address() -> None:
+    assert metadata_finder.registry_address("lodash", "1.0.0+x/../y") == "https://registry.npmjs.org/lodash/1.0.0%2Bx%2F..%2Fy"
 
 
 def test_text_from_the_registry_is_only_read_never_run() -> None:
@@ -420,6 +446,13 @@ def test_long_text_from_the_registry_is_cut_short() -> None:
     assert len(card.publisher) == config.MAX_TEXT_LENGTH
     assert len(card.repository_url) == config.MAX_TEXT_LENGTH
     assert len(card.install_scripts["postinstall"]) == config.MAX_SCRIPT_TEXT_LENGTH
+    assert card.install_scripts_truncated is True  # a very long install script is recorded, so a later step can treat it as suspicious
+
+
+def test_a_normal_install_script_is_not_marked_truncated() -> None:
+    history = {"versions": {"1.0.0": {"scripts": {"postinstall": "node install.js"}}}}
+
+    assert build_metadata_from_history("demo", "1.0.0", history, None, NOW).install_scripts_truncated is False
 
 
 def test_only_the_install_time_scripts_are_kept() -> None:

@@ -34,6 +34,8 @@ REGISTRY_MAX_RESPONSE_BYTES = 10 * 1024 * 1024        # a full package history b
 REGISTRY_VERSION_MAX_RESPONSE_BYTES = 1024 * 1024     # the small one-version document used instead
 REGISTRY_TOTAL_BUDGET_SECONDS = 60     # after this long, packages not yet asked about are left as "no data"
 REGISTRY_FAILURES_BEFORE_GIVING_UP = 3 # this many failures in a row and we stop asking for this scan
+# Stricter than NPM_VERSION_REGEX: this one decides what may go into a web address, so build metadata is limited to safe characters.
+REGISTRY_VERSION_REGEX = r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?(?:\+[0-9A-Za-z.\-]+)?$"
 INSTALL_SCRIPT_NAMES = ("preinstall", "install", "postinstall")  # the scripts npm runs by itself when installing
 MAX_SCRIPT_TEXT_LENGTH = 2000          # registry text is untrusted: long strings are cut to these lengths
 MAX_TEXT_LENGTH = 500

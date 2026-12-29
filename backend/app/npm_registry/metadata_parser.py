@@ -28,6 +28,7 @@ def build_metadata_from_history(
 
     this_version = versions.get(version) if isinstance(versions.get(version), dict) else None
     version_fields = read_version_fields(this_version, history) if this_version is not None else {}
+    version_not_listed = bool(versions) and this_version is None  # we know the package but not this version: its checks are incomplete
 
     return PackageMetadata(
         name=name,
@@ -38,6 +39,7 @@ def build_metadata_from_history(
         release_count=len(versions) if versions else None,
         maintainers=read_maintainers(history.get("maintainers")),
         previous_publisher=read_previous_publisher(version, publish_times, versions),
+        partial=version_not_listed,
         weekly_downloads=weekly_downloads,
         **version_fields,
     )
@@ -69,6 +71,7 @@ def read_version_fields(version_document: dict[str, Any], history: dict[str, Any
     return {
         "publisher": read_publisher(version_document),
         "install_scripts": read_install_scripts(version_document),
+        "install_scripts_truncated": install_scripts_were_cut(version_document),
         "repository_url": read_repository_url(version_document.get("repository"))
         or read_repository_url(history.get("repository")),
         "has_provenance": read_has_provenance(version_document),
@@ -94,6 +97,13 @@ def read_install_scripts(version_document: dict[str, Any]) -> dict[str, str]:
             found[script_name] = text[: config.MAX_SCRIPT_TEXT_LENGTH]
     return found
 
+
+def install_scripts_were_cut(version_document: dict[str, Any]) -> bool:
+    """True if any install script is longer than we keep. A very long install script is worth a look by itself."""
+    scripts = version_document.get("scripts")
+    if not isinstance(scripts, dict):
+        return False
+    return any(isinstance(scripts.get(name), str) and len(scripts[name]) > config.MAX_SCRIPT_TEXT_LENGTH for name in config.INSTALL_SCRIPT_NAMES)
 
 
 def read_repository_url(repository: Any) -> str | None:

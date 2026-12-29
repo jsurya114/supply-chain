@@ -156,7 +156,7 @@ def find_package_metadata(
 
 def is_safe_to_request(name: str, version: str) -> bool:
     """Only plain npm names and version numbers ever go into a web address."""
-    return bool(re.fullmatch(config.PACKAGE_NAME_REGEX, name)) and bool(re.fullmatch(config.NPM_VERSION_REGEX, version))
+    return bool(re.fullmatch(config.PACKAGE_NAME_REGEX, name)) and bool(re.fullmatch(config.REGISTRY_VERSION_REGEX, version))
 
 
 def ask_the_registry(
@@ -193,9 +193,11 @@ def look_up_one_package(
     except PackageNotFound:
         guard.record_success()  # the registry answered; it just does not know this package
         return {version: build_empty_metadata(name, version, fetched_at, weekly_downloads) for version in versions}
-    except RequestRejected:
+    except RequestRejected as problem:
+        # Refused is NOT "nothing to see": we could not check this package, so it must not look clean.
+        logger.warning("npm registry refused the request for %s: %s", name, problem)
         guard.record_success()
-        return {version: build_empty_metadata(name, version, fetched_at, weekly_downloads) for version in versions}
+        return {version: None for version in versions}
     except ResponseTooLarge:
         logger.info("The history of %s is too big to download; using the small one-version documents.", name)
         return look_up_versions_one_by_one(name, versions, weekly_downloads, client, guard, fetched_at)
@@ -221,9 +223,13 @@ def look_up_versions_one_by_one(
             continue
         try:
             document = get_json(client, registry_address(name, version), config.REGISTRY_VERSION_MAX_RESPONSE_BYTES)
-        except (PackageNotFound, RequestRejected, ResponseTooLarge):
+        except PackageNotFound:
             guard.record_success()
             cards[version] = build_empty_metadata(name, version, fetched_at, weekly_downloads)
+        except (RequestRejected, ResponseTooLarge) as problem:
+            logger.warning("npm registry gave no usable answer for %s@%s: %s", name, version, problem)
+            guard.record_success()
+            cards[version] = None  # could not check: listed as unavailable, not shown as clean
         except RegistryUnavailable as problem:
             logger.warning("npm registry unavailable for %s@%s: %s", name, version, problem)
             guard.record_failure()
@@ -237,7 +243,7 @@ def look_up_versions_one_by_one(
 def registry_address(name: str, version: str | None = None) -> str:
     """Example: ("@babel/core") -> "https://registry.npmjs.org/@babel%2Fcore"; with a version, ".../lodash/4.17.21"."""
     address = config.NPM_REGISTRY_URL + quote(name, safe="@")  # the "/" inside a scoped name must be written as %2F
-    return f"{address}/{version}" if version else address
+    return f"{address}/{quote(version, safe='')}" if version else address  # the version can never add a path part
 
 
 # ---------- weekly downloads ----------
