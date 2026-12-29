@@ -4,6 +4,6 @@
 # its decorators run and its signals sign up (the "plug-in" part).
 from app.signals.registry import SignalRegistry, register_signal, registry, run_signals
 
-from app.signals import typosquat  # noqa: E402,F401  (importing it makes its signal sign up)
+from app.signals import install_scripts, typosquat  # noqa: E402,F401  (importing them makes their signals sign up)
 
 __all__ = ["SignalRegistry", "register_signal", "registry", "run_signals"]

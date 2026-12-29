@@ -35,6 +35,18 @@ TYPOSQUAT_HIGH_FACTOR = 0.25           # ... by this factor. Download counts can
 TYPOSQUAT_REDUCE_DOWNLOADS = 10_000    # between this and the line above, the points are cut ...
 TYPOSQUAT_REDUCED_FACTOR = 0.5         # ... by this factor. Unknown downloads change nothing.
 
+# --- Part 2, Step 5: install scripts (see app/signals/install_scripts.py) ---
+# Install scripts: only DANGEROUS patterns raise points. A plain "node-gyp rebuild" or "node install.js" is normal.
+SCRIPT_POINTS_REMOTE_CODE = 0.9        # curl/wget piped into a shell, node -e with a web address, powershell that downloads or hides
+SCRIPT_POINTS_DOWNLOAD_AND_RUN = 0.8   # downloads a file, then makes it executable or runs it
+SCRIPT_POINTS_BASE64_AND_RUN = 0.7     # decodes base64 and runs the result (eval, new Function, a shell)
+SCRIPT_POINTS_EVAL = 0.6               # eval( or new Function( on its own
+SCRIPT_POINTS_POWERSHELL = 0.6         # powershell on its own (not needed by a package that also works on Mac and Linux)
+SCRIPT_POINTS_BASE64 = 0.4             # decodes base64 on its own
+SCRIPT_POINTS_TRUNCATED = 0.3          # the script is longer than we keep, so the rest was not checked
+SCRIPT_REASON_MAX_CHARS = 300          # the script line shown in a reason is cut to this length
+SCRIPT_REASON_MAX_SCRIPTS = 3          # a reason shows at most this many scripts
+
 # --- Part 2, Step 3: known-malicious packages (see app/malicious/) ---
 MALICIOUS_ID_PREFIX = "MAL-"           # OSV ids from the OpenSSF malicious-packages reports; only these count as confirmed
 OSV_PAGE_URL = "https://osv.dev/vulnerability/{vuln_id}"
@@ -57,7 +69,7 @@ REGISTRY_FAILURES_BEFORE_GIVING_UP = 3 # this many failures in a row and we stop
 # Stricter than NPM_VERSION_REGEX: this one decides what may go into a web address, so build metadata is limited to safe characters.
 REGISTRY_VERSION_REGEX = r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?(?:\+[0-9A-Za-z.\-]+)?$"
 INSTALL_SCRIPT_NAMES = ("preinstall", "install", "postinstall")  # the scripts npm runs by itself when installing
-MAX_SCRIPT_TEXT_LENGTH = 2000          # registry text is untrusted: long strings are cut to these lengths
+MAX_SCRIPT_TEXT_LENGTH = 10_000        # registry text is untrusted: long strings are cut to these lengths (longer scripts are flagged)
 MAX_TEXT_LENGTH = 500
 MAX_MAINTAINERS_KEPT = 100
 
