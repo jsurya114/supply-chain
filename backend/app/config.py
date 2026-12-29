@@ -17,6 +17,13 @@ REQUEST_TIMEOUT_SECONDS = 15
 WEIGHT_CVSS = 0.6
 WEIGHT_EPSS = 0.4
 
+# --- Part 2: supply chain signals (see app/signals/) ---
+# Every signal belongs to one group. Phase 2 Step 7 gives each group its own weight in the package score.
+SIGNAL_CATEGORIES = ("behaviour", "typosquat", "health")
+SIGNAL_MIN_POINTS = 0.0   # a flag's points run from 0 (barely worrying) ...
+SIGNAL_MAX_POINTS = 1.0   # ... to 1 (as bad as it gets)
+# Thresholds for individual signals (how many days is "very new", and so on) are added here with each signal.
+
 # --- Risk labels: (lowest score, highest score, label) ---
 RISK_LABELS = [
     (0, 29, "Low"),
