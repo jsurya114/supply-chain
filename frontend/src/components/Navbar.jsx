@@ -1,7 +1,7 @@
 // Navbar.jsx: the top bar. Logo (links home), page links, the user's name and a Logout button.
 // It only appears on pages that need a login.
 // On small screens everything except the logo hides behind a menu button (the "hamburger").
-import { LogOut, Menu, ScanSearch, User, X } from 'lucide-react'
+import { History, LogOut, Menu, ScanSearch, User, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
@@ -59,6 +59,10 @@ export default function Navbar() {
             <NavLink to="/" end className="ui-navbar-link">
               <ScanSearch size={18} aria-hidden="true" />
               New scan
+            </NavLink>
+            <NavLink to="/history" className="ui-navbar-link">
+              <History size={18} aria-hidden="true" />
+              History
             </NavLink>
           </nav>
 

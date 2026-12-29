@@ -3,10 +3,17 @@
 import json
 import sqlite3
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.config import STAGE_DONE, STATUS_COMPLETED, STATUS_FAILED, STATUS_QUEUED, STATUS_RUNNING
+from app.config import (
+    STAGE_DONE,
+    STATUS_COMPLETED,
+    STATUS_FAILED,
+    STATUS_QUEUED,
+    STATUS_RUNNING,
+    STUCK_SCAN_MINUTES,
+)
 from app.models import RiskReport, Vulnerability
 
 
@@ -92,6 +99,58 @@ def save_completed_scan(
                 for item in vulnerabilities
             ],
         )
+
+
+def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int, offset: int) -> dict[str, Any]:
+    """One page of a user's scan history, newest first, plus how many scans they have in total.
+
+    Only the few fields the history list shows, not the packages and vulnerabilities.
+    Example: list_scans_for_user(connection, 1, limit=20, offset=0) -> {"scans": [...], "total": 45}
+    """
+    total = connection.execute("SELECT COUNT(*) FROM scans WHERE user_id = ?", (user_id,)).fetchone()[0]
+    rows = connection.execute(
+        """SELECT id, project_name, source, created_at, status, project_score, project_label, vulnerable_packages
+           FROM scans WHERE user_id = ?
+           ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",  # id breaks ties within the same second
+        (user_id, limit, offset),
+    ).fetchall()
+    scans = [
+        {
+            "id": row["id"],
+            # A scan that failed or is still running has no project name yet, so show what was scanned.
+            "project_name": row["project_name"] or row["source"],
+            "source": row["source"],
+            "source_type": "github" if row["source"].startswith("https://github.com/") else "upload",
+            "created_at": row["created_at"],
+            "status": row["status"],
+            "project_score": row["project_score"],  # None until the scan has completed
+            "project_label": row["project_label"],
+            "vulnerable_packages": row["vulnerable_packages"],
+        }
+        for row in rows
+    ]
+    return {"scans": scans, "total": total}
+
+
+def delete_scan_owned_by(connection: sqlite3.Connection, scan_id: int, user_id: int) -> str:
+    """Delete one of the user's scans. Its packages and vulnerabilities are deleted with it.
+
+    Returns "deleted", "not_found" (no such scan, or it is someone else's)
+    or "still_running" (we do not pull a scan away while it is being worked on).
+    """
+    row = connection.execute(
+        "SELECT status, created_at FROM scans WHERE id = ? AND user_id = ?", (scan_id, user_id)
+    ).fetchone()
+    if row is None:
+        return "not_found"
+
+    stuck_before = (datetime.now(timezone.utc) - timedelta(minutes=STUCK_SCAN_MINUTES)).isoformat(timespec="seconds")
+    if row["status"] in (STATUS_QUEUED, STATUS_RUNNING) and row["created_at"] > stuck_before:
+        return "still_running"
+
+    with connection:
+        connection.execute("DELETE FROM scans WHERE id = ? AND user_id = ?", (scan_id, user_id))
+    return "deleted"
 
 
 def get_scan_owned_by(connection: sqlite3.Connection, scan_id: int, user_id: int) -> dict[str, Any] | None:

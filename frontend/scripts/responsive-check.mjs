@@ -8,9 +8,11 @@
 //   node scripts/responsive-check.mjs --only=login    only pages whose name starts with "login"
 //   node scripts/responsive-check.mjs --widths=320,768
 //   node scripts/responsive-check.mjs --zoom=200      laptop screens with the browser zoomed to 200%
+//   node scripts/responsive-check.mjs --keyboard      no mouse: can Tab reach everything, and is the focus ring visible?
 //
 // Output: screenshots/<page>-<width>.png and screenshots/report.json
 //         (with --zoom: screenshots/<page>-<width>-zoom200.png and screenshots/report-zoom200.json)
+//         (with --keyboard: no screenshots, only screenshots/report-keyboard.json)
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -99,6 +101,24 @@ const longNames = {
   }],
 }
 
+// A made-up history entry, for states that are hard to get from real scans.
+function historyScan(id, changes) {
+  return {
+    id, project_name: 'tidy-project', source: 'package-lock.json', source_type: 'upload', created_at: '2026-12-10T09:30:00+00:00',
+    status: 'completed', project_score: 12, project_label: 'Low', vulnerable_packages: 1, ...changes,
+  }
+}
+const noScore = { project_score: null, project_label: null, vulnerable_packages: null }
+const TRICKY_HISTORY = [
+  historyScan(9101, { project_name: LONG_NAME, project_score: 100, project_label: 'Critical', vulnerable_packages: 12345 }),
+  historyScan(9102, { project_name: longNames.source, source: longNames.source, source_type: 'github', status: 'failed', ...noScore }),
+  historyScan(9103, { status: 'running', ...noScore }),
+]
+
+function mockHistory(page, scans, total = scans.length) {
+  return page.route('**/api/scans?**', (route) => route.fulfill({ json: { scans, total } }))
+}
+
 const PAGES = [
   { name: 'not-found', path: '/no-such-page', needsLogin: false },
   { name: 'login', path: '/login', needsLogin: false },
@@ -184,6 +204,26 @@ const PAGES = [
     // Never answer, so the page stays in its loading state.
     beforeGoto: (page) => page.route('**/api/scan/9002', () => {}),
   },
+
+  // ---- History page.
+  { name: 'history', path: '/history', needsLogin: true, needsRealScan: true },
+  {
+    name: 'history-confirm-delete', path: '/history', needsLogin: true, needsRealScan: true,
+    prepare: async (page) => { await page.getByRole('button', { name: /^delete /i }).first().click() },
+  },
+  {
+    name: 'history-long-names', path: '/history', needsLogin: true,
+    beforeGoto: (page) => mockHistory(page, TRICKY_HISTORY, 45), // 45 in total, so "Show more" appears
+  },
+  { name: 'history-empty', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, []) },
+  {
+    name: 'history-error', path: '/history', needsLogin: true,
+    beforeGoto: (page) => page.route('**/api/scans?**', (route) => route.fulfill({ status: 500, json: { detail: 'Something went wrong.' } })),
+  },
+  {
+    name: 'history-loading', path: '/history', needsLogin: true,
+    beforeGoto: (page) => page.route('**/api/scans?**', () => {}),
+  },
 ]
 
 // ---------------------------------------------------------------- command line
@@ -203,8 +243,12 @@ const zoomPercent = Number(readOption('zoom')[0] || 100)
 const isZoomed = zoomPercent !== 100
 const zoom = zoomPercent / 100
 
+const isKeyboardCheck = process.argv.includes('--keyboard')
+// The keyboard check needs only one phone (menu and cards) and one laptop (navbar row and tables).
+const KEYBOARD_VIEWPORTS = [{ width: 375, height: 667 }, { width: 1280, height: 800 }]
+
 // Each entry: the page size in CSS pixels, plus the label used in file names.
-const viewportsToRun = (isZoomed ? LAPTOPS : VIEWPORTS)
+const viewportsToRun = (isKeyboardCheck ? KEYBOARD_VIEWPORTS : isZoomed ? LAPTOPS : VIEWPORTS)
   .filter((v) => widthFilter.length === 0 || widthFilter.includes(v.width))
   .map((v) => ({
     width: Math.round(v.width / zoom),
@@ -285,6 +329,109 @@ function inspectLayout({ minTapSize, minMobileFont, touchMaxWidth, mobileMaxWidt
   return { pageOverflowPx, tooWide, smallTargets, smallInputText, bodyFontPx, viewWidth }
 }
 
+// ---------------------------------------------------------------- keyboard only (--keyboard)
+
+// Runs inside the browser: number every control the user can see, so we can tick each one off.
+function markControls() {
+  const selector = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea'
+  const controls = [...document.querySelectorAll(selector)].filter((el) => {
+    const box = el.getBoundingClientRect()
+    return el.tabIndex >= 0 && getComputedStyle(el).visibility !== 'hidden' && box.width > 0 && box.height > 0
+  })
+  controls.forEach((el, index) => { el.dataset.keyboard = index })
+  return controls.map((el) => el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30) || el.id || el.type)
+}
+
+// Runs inside the browser: which numbered control has the keyboard now, and can you see that it does?
+function focusedControl() {
+  const el = document.activeElement
+  if (!el || el.dataset.keyboard === undefined) return null
+  const hasRing = (node) => getComputedStyle(node).outlineStyle !== 'none' && parseFloat(getComputedStyle(node).outlineWidth) > 0
+  // The file input is invisible, so the drop zone around it shows the ring.
+  return { index: Number(el.dataset.keyboard), hasRing: hasRing(el) || (el.type === 'file' && hasRing(el.parentElement)) }
+}
+
+// Press Tab over and over and see which controls are reached.
+async function checkTabbing(page) {
+  const names = await page.evaluate(markControls)
+  const reached = new Set()
+  const withoutRing = new Set()
+  for (let press = 0; press < names.length * 2 + 5 && reached.size < names.length; press++) {
+    await page.keyboard.press('Tab')
+    const focus = await page.evaluate(focusedControl)
+    if (!focus) continue
+    reached.add(focus.index)
+    if (!focus.hasRing) withoutRing.add(focus.index)
+  }
+  return [
+    ...names.filter((_, index) => !reached.has(index)).map((name) => `Tab never reaches: ${name}`),
+    ...[...withoutRing].map((index) => `no visible focus ring: ${names[index]}`),
+  ]
+}
+
+const focusedName = (page) =>
+  page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim())
+
+async function tabTo(page, pattern) {
+  for (let press = 0; press < 40; press++) {
+    if (pattern.test(await focusedName(page))) return
+    await page.keyboard.press('Tab')
+  }
+  throw new Error(`Tab never reached ${pattern}`)
+}
+
+// The whole History job without a mouse, on made-up scans so nothing real is deleted.
+async function checkHistoryByKeyboard(context) {
+  const page = await context.newPage()
+  const problems = []
+  const expect = async (step, pattern) => {
+    await page.waitForTimeout(200)
+    const name = await focusedName(page)
+    if (!pattern.test(name)) problems.push(`${step}: the keyboard is on "${name}"`)
+  }
+  const scans = [historyScan(9101, {}), historyScan(9102, {}), historyScan(9103, {})]
+  try {
+    await page.route('**/api/scans?**', (route) => {
+      const isFirstPage = new URL(route.request().url()).searchParams.get('offset') === '0'
+      return route.fulfill({ json: { scans: isFirstPage ? scans.slice(0, 2) : scans.slice(2), total: isFirstPage ? 3 : 2 } })
+    })
+    await page.route('**/api/scan/910*', (route) => (route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ json: { id: 9102, status: 'failed', source: 'package.json', error_message: 'Made-up scan.' } })))
+
+    await page.goto(`${APP_URL}/`)
+    await page.getByRole('link', { name: 'Home' }).waitFor()
+    if (page.viewportSize().width < 768) {
+      await tabTo(page, /^Open menu$/)
+      await page.keyboard.press('Enter')
+    }
+    await tabTo(page, /^History$/)
+    await page.keyboard.press('Enter')
+    await page.locator('.history-row').first().waitFor()
+
+    await tabTo(page, /^Delete tidy/)
+    await page.keyboard.press('Enter')
+    await expect('asking to delete', /^Cancel$/)
+    await page.keyboard.press('Escape')
+    await expect('after Escape', /^Delete tidy/)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Shift+Tab') // from Cancel back to "Delete"
+    await page.keyboard.press('Enter')
+    await expect('after deleting', /^View /)
+
+    await tabTo(page, /^Show more$/)
+    await page.keyboard.press('Enter')
+    await expect('after "Show more"', /^View /)
+    await page.keyboard.press('Enter')
+    await page.waitForURL(/\/scan\/9103$/, { timeout: 5000 })
+  } catch (error) {
+    problems.push(error.message.split('\n')[0])
+  } finally {
+    await page.close()
+  }
+  return problems
+}
+
 // ---------------------------------------------------------------- helpers
 
 async function logIn(page) {
@@ -333,6 +480,11 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
     }
     await page.waitForTimeout(500) // let animations settle before the photo
 
+    if (isKeyboardCheck) {
+      result.problems.push(...(await checkTabbing(page)))
+      return result
+    }
+
     const found = await page.evaluate(inspectLayout, {
       minTapSize: MIN_TAP_SIZE, minMobileFont: MIN_MOBILE_FONT,
       touchMaxWidth: TOUCH_MAX_WIDTH, mobileMaxWidth: MOBILE_MAX_WIDTH,
@@ -377,17 +529,23 @@ async function main() {
       const mark = result.skipped ? 'skip' : result.problems.length === 0 ? 'ok  ' : 'FAIL'
       console.log(`${mark}  ${viewport.label.padStart(4)}  ${pageDef.name}`)
     }
+    if (isKeyboardCheck) {
+      const problems = await checkHistoryByKeyboard(member)
+      results.push({ page: 'history-whole-job', screen: viewport.label, problems })
+      console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  history-whole-job`)
+    }
     await stranger.close()
     await member.close()
   }
   await browser.close()
 
-  const reportName = isZoomed ? `report-zoom${zoomPercent}.json` : 'report.json'
+  const reportName = isKeyboardCheck ? 'report-keyboard.json' : isZoomed ? `report-zoom${zoomPercent}.json` : 'report.json'
   await writeFile(path.join(SCREENSHOT_DIR, reportName), JSON.stringify(results, null, 2))
 
   // Short summary: only the pages that have problems.
   const failing = results.filter((r) => r.problems.length > 0)
-  console.log(`\n${results.length - failing.length} of ${results.length} checks passed.`)
+  const skipped = results.filter((r) => r.skipped).length // states that do not exist at that width
+  console.log(`\n${results.length - failing.length} of ${results.length} checks passed (${skipped} of them skipped).`)
   for (const r of failing) {
     console.log(`\n${r.page} @ ${r.screen}`)
     r.problems.forEach((p) => console.log(`   - ${p}`))

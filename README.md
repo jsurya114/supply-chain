@@ -12,9 +12,31 @@ Think of it as a food-safety inspector for software. An app is a dish made of hu
 - Finds every dependency, including the ones your dependencies bring in.
 - Checks each one against public vulnerability data ([OSV.dev](https://osv.dev) and [FIRST.org EPSS](https://www.first.org/epss/)).
 - Shows a risk score, the list of problems, and copyable commands that fix them.
+- Keeps a history of your scans, so you can open an old report again or delete it.
 - Works on phones, tablets and desktops, and with a keyboard only.
 
 No machine learning: every score comes from a simple rule you can read below.
+
+## Screenshots
+
+![Results page: risk score 64, summary cards and fix suggestions](docs/screenshots/results.png)
+
+| Sign in | New scan |
+|---|---|
+| ![Login page](docs/screenshots/login.png) | ![New scan page with file drop zone and GitHub link field](docs/screenshots/new-scan.png) |
+
+| Scanning | Scan history |
+|---|---|
+| ![Scanning panel with radar and progress checklist](docs/screenshots/scanning.png) | ![Scan history table with risk badges](docs/screenshots/history.png) |
+
+One vulnerability opened: what it is, how it got in, and how to fix it. On a phone the same results page looks like this:
+
+| Opened vulnerability | On a phone |
+|---|---|
+| ![An opened vulnerability](docs/screenshots/vulnerability-open.png) | <img src="docs/screenshots/results-phone.png" alt="Results page on a phone" width="240"> |
+
+The "Scanning" picture shows a made-up scan in progress, because a real one finishes in seconds.
+The others are real results.
 
 ## Setup
 
@@ -90,39 +112,47 @@ The weights are in `backend/app/config.py`.
 
 ## Test results
 
-Last run on 10 December 2026.
+Last run on 29 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend tests (offline) | 309 passed |
+| Backend tests (offline) | 330 passed |
 | Accuracy tests (use the real internet) | 4 passed |
+| Frontend tests (fix commands) | 7 passed |
 | Frontend lint and build | clean |
-| Responsive audit: 20 pages and states at 9 widths (320px to 1920px) | 180 of 180 passed |
-| Same pages at 200% browser zoom (simulated) | 60 of 60 passed |
-| Keyboard only: every control reachable with a visible focus ring | passed (automated one-off check) |
+| Responsive audit: 26 pages and states at 9 widths (320px to 1920px) | 234 of 234 passed |
+| Same pages at 200% browser zoom (simulated) | 78 of 78 passed |
+| Keyboard only: Tab reaches every control with a visible focus ring, on a phone and a laptop | 54 of 54 passed |
+
+Some audit checks are skipped because the state does not exist at that size (the phone menu on a wide screen):
+5 of the 234, 1 of the 78 and 1 of the 54. They count as passed.
 
 The responsive audit flags sideways scrolling, anything wider than the screen, touch targets under 44px,
-and text under 16px in phone inputs.
+and text under 16px in phone inputs. The keyboard check also does the whole History job without a mouse:
+delete (with Cancel and Escape), "Show more", and open a scan.
 
 ```bash
 cd backend && pytest                        # offline tests
 cd backend && pytest -m live -s             # accuracy tests
 
-cd frontend && npm run lint && npm run build
+cd frontend && npm test && npm run lint && npm run build
 cd frontend && node scripts/responsive-check.mjs              # needs both servers running and Google Chrome
 cd frontend && node scripts/responsive-check.mjs --zoom=200
+cd frontend && node scripts/responsive-check.mjs --keyboard
 ```
 
 ### Accuracy compared with `npm audit`
 
-Both tools were run on `sample-project/` (60 packages):
+Both tools were run on `sample-project/` (60 packages) on 29 December 2026:
 
 | | Result |
 |---|---|
-| Advisories reported by `npm audit` | 60 |
-| Advisories reported by this scanner | 60 |
-| Found by both | 60 (none missing, none extra) |
-| Same severity level | 55 of 60 |
+| Advisories reported by `npm audit` | 61 |
+| Advisories reported by this scanner | 61 |
+| Found by both | 61 (none missing, none extra) |
+| Same severity level | 56 of 61 |
+
+The totals change over time, because new advisories are published.
 
 The 5 differences are not calculation errors: GitHub's severity word for those advisories does not match
 the CVSS score it publishes. This app calculates severity from the CVSS score.
@@ -136,9 +166,9 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
 - **No supply chain signals yet** (stage 4): typosquatting, install scripts, obfuscated code and known-malicious
   packages are not detected. A report with no severity score, such as some malicious-package reports, adds nothing to the score.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
-  which can break things. The command inside a single vulnerability fixes that one problem; use **Fix suggestions**
-  to get the version that fixes all of them.
-- **No scan history page, PDF export or dependency graph** (planned for Part 2).
+  which can break things. A fix may also be a big version jump, so test your app afterwards.
+- **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists
+  your scans but does not plot them over time.
 - **Accounts are basic:** no password reset, email verification, "log out everywhere", or limit on login attempts.
   Add a login limit before hosting it publicly.
 - **Built for one user or a demo.** Scans run inside the web server and the lookup cache is lost on restart.
@@ -154,10 +184,11 @@ backend/              FastAPI app, SQLite, pytest tests
   app/vulnerabilities/  OSV and EPSS clients, cache, CVSS maths
   app/scoring/          risk formula, fix ranking
   scripts/              npm audit comparison, end-to-end demo
-frontend/             React (Vite): Login, Register, New Scan, Results
+frontend/             React (Vite): Login, Register, New Scan, Results, History
   src/styles/theme.css  every colour, font and spacing value
-  scripts/              responsive audit
+  scripts/              responsive, zoom and keyboard audit
 sample-project/       outdated npm project used for demos and accuracy tests
+docs/screenshots/     the pictures in this file
 ```
 
 ## API
@@ -172,6 +203,8 @@ sample-project/       outdated npm project used for demos and accuracy tests
 | `POST /api/scan` | yes | uploads a file, returns `{scan_id}` at once |
 | `POST /api/scan/github` | yes | scans `{url}`; the downloaded copy is deleted afterwards |
 | `GET /api/scan/{id}` | yes | progress while running, full result when done |
+| `GET /api/scans` | yes | your scan history, newest first: `?limit=20&offset=0` (limit 1 to 100), returns `{scans, total}` |
+| `DELETE /api/scan/{id}` | yes | deletes one of your scans (204). A scan that is still running gives 409 |
 
 `cd backend && PYTHONPATH=. .venv/bin/python scripts/demo_end_to_end.py` walks through all of these
 against a running server.
@@ -186,7 +219,8 @@ against a running server.
   whole login is cancelled. Logging out cancels it on the server.
 - So that two open tabs don't sign each other out, tabs take turns refreshing, and a card swapped in the last
   10 seconds is still accepted. The trade-off: a stolen card replayed within those 10 seconds is not noticed.
-- You can only see your own scans. Someone else's scan returns 404.
+- You can only see, list or delete your own scans. Someone else's scan returns 404, as if it did not exist.
+  A scan that is still running cannot be deleted, so it never disappears halfway through.
 - GitHub links must look like `https://github.com/owner/repo`. Symlinks and oversized files are refused.
 - `package.json` is cleaned before npm sees it: only registry versions, no git, web or file dependencies.
 - Fix commands are only shown when the package name and version look normal, so a hostile name cannot slip
@@ -197,5 +231,5 @@ against a running server.
 
 ## Future scope
 
-Supply chain signals, scan history with a score trend, dependency graph, PDF export, more ecosystems,
+Supply chain signals, a score-over-time chart on the History page, dependency graph, PDF export, more ecosystems,
 a command-line tool and CI plugin.

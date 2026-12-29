@@ -1,5 +1,6 @@
 // Badge.jsx: a small pill. Two kinds:
 //   <Badge level="High" />            a severity pill: colour + icon + WORD (never colour alone)
+//   <Badge level="High">64 · High</Badge>   the same pill with its own text
 //   <Badge>Direct</Badge>             a plain grey tag
 import { CircleAlert, Info, ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { levelForLabel } from '../../utils/riskBands'
@@ -20,7 +21,7 @@ export default function Badge({ level, children }) {
     return (
       <span className={`ui-badge ui-badge--${key}`}>
         <Icon size={14} aria-hidden="true" />
-        {level}
+        {children ?? level}
       </span>
     )
   }

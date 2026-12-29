@@ -1,0 +1,49 @@
+/* history.css: styles for the Scan history page. Only theme variables are used, never raw colours.
+   Mobile first: each scan is a card on a phone and a table row from 768px. */
+
+.history-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+
+/* ---------- Phone: stacked cards ---------- */
+.history-list, .history-list tbody { display: block; width: 100%; }
+.history-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* hidden, still read aloud */
+.history-row { display: grid; gap: var(--space-1); margin-bottom: var(--space-1); padding: var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); }
+.history-row td { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; padding: 0; text-align: right; }
+.history-row td[data-label]::before { content: attr(data-label); flex: none; font-size: var(--text-small); color: var(--color-muted); text-align: left; }
+.history-row td.history-cell-name { display: grid; justify-content: stretch; gap: var(--space-half); text-align: left; }
+.history-name { font-weight: 600; overflow-wrap: anywhere; } /* long names and links wrap */
+.history-source { display: inline-flex; align-items: center; gap: 6px; }
+.history-source svg { color: var(--color-accent); }
+.history-actions { display: flex; gap: var(--space-1); width: 100%; }
+.history-actions .history-view { flex: 1; } /* a wide, easy target for a thumb */
+
+/* ---------- "Delete this scan?" ---------- */
+.history-confirm-row, .history-confirm-row td { display: block; padding: 0; }
+.history-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); padding: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-accent); border-radius: var(--radius); }
+.history-confirm-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.history-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); margin-top: var(--space-2); }
+
+/* ---------- 768px: a real table ---------- */
+@media (min-width: 768px) {
+  .history-list { display: table; table-layout: fixed; border-collapse: collapse; }
+  .history-list thead { display: table-header-group; position: static; width: auto; height: auto; clip: auto; }
+  .history-list tbody { display: table-row-group; }
+  .history-list th { padding: var(--space-1); border-bottom: var(--border); font-size: var(--text-small); color: var(--color-muted); text-align: left; }
+  .history-list th:nth-child(1) { width: 29%; }
+  .history-list th:nth-child(2) { width: 19%; }
+  .history-list th:nth-child(3) { width: 18%; }
+  .history-list th:nth-child(4) { width: 13%; }
+  .history-list th:nth-child(5) { width: 21%; text-align: right; }
+
+  .history-row { display: table-row; background: none; border: 0; }
+  .history-row:hover { background: var(--color-hover); }
+  .history-row td, .history-row td.history-cell-name { display: table-cell; padding: var(--space-1); border-bottom: var(--border); text-align: left; vertical-align: middle; font-size: var(--text-small); }
+  .history-row td[data-label]::before { content: none; }
+  .history-name { display: block; font-size: var(--text-body); }
+  .history-actions { justify-content: flex-end; }
+  .history-actions .history-view { flex: none; }
+
+  .history-confirm-row { display: table-row; }
+  .history-confirm-row td { display: table-cell; }
+  .history-confirm { margin: var(--space-1) 0; }
+}
