@@ -165,6 +165,11 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
 - **Scores are estimates**, not proof that a package is safe or unsafe.
 - **No supply chain signals yet** (stage 4): typosquatting, install scripts, obfuscated code and known-malicious
   packages are not detected. A report with no severity score, such as some malicious-package reports, adds nothing to the score.
+- **Look-alike names are only caught when they are close.** The typosquatting check finds a name that is one letter
+  off a popular package (added, removed, changed, or two neighbouring letters swapped) or that differs only by
+  dashes, dots or underscores. Look-alikes more than one letter away, and scope tricks (an unscoped copy of a scoped
+  name), are not detected. It also only knows about the popular names in its list, so a copy of an unpopular package
+  is not caught, and a flag is a risk estimate, not proof.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
   which can break things. A fix may also be a big version jump, so test your app afterwards.
 - **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists

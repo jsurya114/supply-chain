@@ -24,6 +24,16 @@ SIGNAL_MIN_POINTS = 0.0   # a flag's points run from 0 (barely worrying) ...
 SIGNAL_MAX_POINTS = 1.0   # ... to 1 (as bad as it gets)
 # Thresholds for individual signals (how many days is "very new", and so on) are added here with each signal.
 
+# --- Part 2, Step 4: typosquatting (see app/typosquat/) ---
+TYPOSQUAT_MIN_NAME_LENGTH = 5          # shorter names are not compared: too many harmless near-matches (ms, mz, ws ...)
+TYPOSQUAT_MAX_EDITS = 1                # one letter added, removed or changed, or two neighbouring letters swapped
+TYPOSQUAT_POINTS_SWAPPED = 0.9         # "lodahs": two neighbouring letters swapped; very rarely an accident
+TYPOSQUAT_POINTS_ONE_EDIT = 0.8        # "lodsh": one letter added, removed or changed
+TYPOSQUAT_POINTS_SEPARATOR = 0.7       # "crossenv": same as "cross-env" apart from - _ . ; sometimes a real, different package
+TYPOSQUAT_SKIP_DOWNLOADS = 100_000     # a name this widely used each week is a real package, not a squat: no flag
+TYPOSQUAT_REDUCE_DOWNLOADS = 10_000    # between this and the line above, the points are cut ...
+TYPOSQUAT_REDUCED_FACTOR = 0.5         # ... by this factor. Unknown downloads change nothing.
+
 # --- Part 2, Step 3: known-malicious packages (see app/malicious/) ---
 MALICIOUS_ID_PREFIX = "MAL-"           # OSV ids from the OpenSSF malicious-packages reports; only these count as confirmed
 OSV_PAGE_URL = "https://osv.dev/vulnerability/{vuln_id}"
