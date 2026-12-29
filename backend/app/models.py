@@ -157,6 +157,7 @@ class PackageMetadata:
     install_scripts: dict[str, str] = field(default_factory=dict)  # e.g. {"postinstall": "node setup.js"}; empty = none
     repository_url: str | None = None
     has_provenance: bool | None = None        # True if npm can prove which build and repository made it
+    partial: bool = False                     # True if only the small one-version document could be read (package history too big)
 
 
 @dataclass(frozen=True)

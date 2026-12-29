@@ -172,6 +172,34 @@ def test_rate_limiting_obeys_retry_after(no_waiting: list[float]) -> None:
     assert no_waiting == [3.0]
 
 
+def test_a_429_from_the_downloads_service_is_retried_and_obeys_retry_after(no_waiting: list[float]) -> None:
+    answers = iter([httpx.Response(429, headers={"Retry-After": "4"})])
+    registry = FakeRegistry(override=lambda request: next(answers, None) if request.url.host == "api.npmjs.org" else None)
+
+    card = look_up([package("@babel/core", "7.29.13")], registry).metadata["@babel/core@7.29.13"]
+
+    assert card.weekly_downloads == 270_222_580
+    assert no_waiting == [4.0]
+    assert len(registry.downloads_requests()) == 2
+
+
+def test_a_complete_card_is_not_marked_partial() -> None:
+    result = look_up([package("lodash", "4.17.21")], FakeRegistry())
+
+    assert result.partial == [] and result.metadata["lodash@4.17.21"].partial is False
+
+
+def test_a_partial_card_stays_partial_when_it_comes_from_the_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "REGISTRY_MAX_RESPONSE_BYTES", 1000)
+    cache = LookupCache()
+    look_up([package("lodash", "4.17.21")], FakeRegistry(), cache)
+    second_registry = FakeRegistry()
+
+    result = look_up([package("lodash", "4.17.21")], second_registry, cache)
+
+    assert second_registry.requests == [] and result.partial == ["lodash@4.17.21"]
+
+
 def test_a_timeout_is_retried() -> None:
     attempts = iter([True])
 
@@ -219,6 +247,7 @@ def test_after_a_few_failures_in_a_row_it_stops_asking(monkeypatch: pytest.Monke
     assert len(registry.history_requests()) == config.REGISTRY_FAILURES_BEFORE_GIVING_UP * config.HTTP_MAX_ATTEMPTS
     assert len(result.unavailable) == 30
     assert len(result.metadata) == 30
+    assert result.skipped_for_time == []  # these were failures, not a budget problem
 
 
 def test_the_time_budget_stops_the_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -229,6 +258,8 @@ def test_the_time_budget_stops_the_lookup(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert registry.requests == []
     assert result.unavailable == ["core-js@2.6.11", "lodash@4.17.21"]
+    assert result.skipped_for_time == ["core-js@2.6.11", "lodash@4.17.21"]  # never asked, and the scan can say how many
+    assert result.skipped_for_time_count == 2
 
 
 def test_if_only_the_downloads_service_fails_the_other_facts_still_arrive() -> None:
@@ -287,10 +318,12 @@ def test_a_huge_history_falls_back_to_the_small_one_version_document(monkeypatch
     monkeypatch.setattr(config, "REGISTRY_MAX_RESPONSE_BYTES", 1000)  # the lodash history is about 27 000 bytes
     registry = FakeRegistry()
 
-    card = look_up([package("lodash", "4.17.21")], registry).metadata["lodash@4.17.21"]
+    result = look_up([package("lodash", "4.17.21")], registry)
+    card = result.metadata["lodash@4.17.21"]
 
     assert "https://registry.npmjs.org/lodash/4.17.21" in registry.requests
     assert (card.publisher, card.has_provenance, card.repository_url) == ("bnjmnt4n", False, "git+https://github.com/lodash/lodash.git")
+    assert result.partial == ["lodash@4.17.21"] and result.unavailable == []
     # Only facts about this one version are known; the history facts stay None.
     assert (card.first_published, card.release_count, card.maintainers, card.previous_publisher) == (None, None, None, None)
 

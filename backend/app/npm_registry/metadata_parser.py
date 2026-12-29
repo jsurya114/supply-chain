@@ -52,7 +52,9 @@ def build_metadata_from_version_document(
     and previous publisher stay None.
     """
     version_fields = read_version_fields(version_document, {}) if isinstance(version_document, dict) else {}
-    return PackageMetadata(name=name, version=version, fetched_at=fetched_at, weekly_downloads=weekly_downloads, **version_fields)
+    return PackageMetadata(
+        name=name, version=version, fetched_at=fetched_at, weekly_downloads=weekly_downloads, partial=True, **version_fields
+    )
 
 
 def build_empty_metadata(name: str, version: str, fetched_at: datetime, weekly_downloads: int | None = None) -> PackageMetadata:
@@ -91,6 +93,7 @@ def read_install_scripts(version_document: dict[str, Any]) -> dict[str, str]:
         if isinstance(text, str) and text.strip():
             found[script_name] = text[: config.MAX_SCRIPT_TEXT_LENGTH]
     return found
+
 
 
 def read_repository_url(repository: Any) -> str | None:

@@ -18,7 +18,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
@@ -47,10 +47,20 @@ class RegistryLookup:
     metadata: one PackageMetadata for EVERY package, keyed like "lodash@4.17.21". Unknown facts are None.
     unavailable: the keys we could not ask about because the registry was down, slow or out of time.
                  Their cards are blank. The scan can show a note such as "registry data missing for 3 packages".
+    partial: the keys whose package history was too big to download, so only the one-version facts are known.
+             Their cards are NOT blank, but history signals (age, release count, maintainers) could not be checked.
+    skipped_for_time: the part of `unavailable` we never asked about because the time budget ran out.
+                      A scan must show this number, so skipped checks never look like a clean result.
     """
 
     metadata: dict[str, PackageMetadata]
     unavailable: list[str]
+    partial: list[str] = field(default_factory=list)
+    skipped_for_time: list[str] = field(default_factory=list)
+
+    @property
+    def skipped_for_time_count(self) -> int:
+        return len(self.skipped_for_time)
 
 
 class OutageGuard:
@@ -64,11 +74,21 @@ class OutageGuard:
         self._lock = threading.Lock()
         self._deadline = time.monotonic() + config.REGISTRY_TOTAL_BUDGET_SECONDS
         self._failures_in_a_row = 0
+        self.skipped_for_time: set[str] = set()  # package names we never asked about because time ran out
 
     def should_stop(self) -> bool:
         with self._lock:
             out_of_time = time.monotonic() >= self._deadline
             return out_of_time or self._failures_in_a_row >= config.REGISTRY_FAILURES_BEFORE_GIVING_UP
+
+    def skip_if_stopped(self, name: str) -> bool:
+        """True if we must not ask about `name`. If the reason is the time budget, the name is written down."""
+        if not self.should_stop():
+            return False
+        with self._lock:
+            if time.monotonic() >= self._deadline:
+                self.skipped_for_time.add(name)
+        return True
 
     def record_success(self) -> None:
         with self._lock:
@@ -107,11 +127,12 @@ def find_package_metadata(
             versions_to_ask.setdefault(package.name, []).append(package.version)
 
     unavailable: list[str] = []
+    skipped_for_time: list[str] = []
     if versions_to_ask:
         owns_client = http_client is None
         client = http_client if http_client is not None else httpx.Client()
         try:
-            answers = ask_the_registry(versions_to_ask, client, fetched_at)
+            answers, skipped_names = ask_the_registry(versions_to_ask, client, fetched_at)
         finally:
             if owns_client:
                 client.close()
@@ -121,11 +142,16 @@ def find_package_metadata(
             if answer is None:  # could not ask: leave a blank card and do NOT remember it, so the next scan tries again
                 metadata[key] = build_empty_metadata(name, version, fetched_at)
                 unavailable.append(key)
+                if name in skipped_names:
+                    skipped_for_time.append(key)
             else:
                 metadata[key] = answer
                 cache.set(("registry_metadata", name, version), answer)
 
-    return RegistryLookup(metadata=metadata, unavailable=sorted(unavailable))
+    partial = sorted(key for key, card in metadata.items() if card.partial)
+    return RegistryLookup(
+        metadata=metadata, unavailable=sorted(unavailable), partial=partial, skipped_for_time=sorted(skipped_for_time)
+    )
 
 
 def is_safe_to_request(name: str, version: str) -> bool:
@@ -135,8 +161,11 @@ def is_safe_to_request(name: str, version: str) -> bool:
 
 def ask_the_registry(
     versions_by_name: dict[str, list[str]], client: httpx.Client, fetched_at: datetime
-) -> dict[tuple[str, str], PackageMetadata | None]:
-    """Ask about every (name, version). A result of None means "could not ask" (an outage)."""
+) -> tuple[dict[tuple[str, str], PackageMetadata | None], set[str]]:
+    """Ask about every (name, version). A card of None means "could not ask" (an outage or no time left).
+
+    Also returns the names that were skipped because the time budget ran out.
+    """
     guard = OutageGuard()
     downloads = look_up_weekly_downloads(list(versions_by_name), client, guard)
 
@@ -148,14 +177,15 @@ def ask_the_registry(
             return {version: None for version in versions_by_name[name]}
 
     results = run_in_parallel(ask_about_one_name, list(versions_by_name))
-    return {(name, version): card for name, per_version in zip(versions_by_name, results) for version, card in per_version.items()}
+    cards = {(name, version): card for name, per_version in zip(versions_by_name, results) for version, card in per_version.items()}
+    return cards, guard.skipped_for_time
 
 
 def look_up_one_package(
     name: str, versions: list[str], weekly_downloads: int | None, client: httpx.Client, guard: OutageGuard, fetched_at: datetime
 ) -> dict[str, PackageMetadata | None]:
     """One request for the package's full history, which serves every version of it we need."""
-    if guard.should_stop():
+    if guard.skip_if_stopped(name):
         return {version: None for version in versions}
 
     try:
@@ -186,7 +216,7 @@ def look_up_versions_one_by_one(
     """Fallback for a huge package history: the small document of each version. Fewer facts, but still some."""
     cards: dict[str, PackageMetadata | None] = {}
     for version in versions:
-        if guard.should_stop():
+        if guard.skip_if_stopped(name):
             cards[version] = None
             continue
         try:
