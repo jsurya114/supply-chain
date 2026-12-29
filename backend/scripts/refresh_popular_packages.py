@@ -3,6 +3,7 @@
 #     cd backend && PYTHONPATH=. .venv/bin/python scripts/refresh_popular_packages.py
 #     By default it downloads ONLY the reviewed, pinned version below and checks its sha512. To try a newer version, review
 #     it first, then pass --version X.Y.Z --integrity sha512-... (the integrity you reviewed).
+#     The very first run (no old file yet) needs --first-run. Otherwise a missing or unreadable old file stops the script.
 #
 # Source: the npm package "npm-high-impact" by Titus Wormer (wooorm), MIT licensed. Its names were crawled via ecosyste.ms.
 # "Popular" there means 1,000,000+ weekly downloads, or 500+ dependent packages (npm's own "high-impact" definition).
@@ -13,13 +14,15 @@
 #   - it is opened IN MEMORY and only ONE file is read (lib/top.js); nothing is extracted to disk
 #   - that file is read as plain text with a regular expression; it is never imported or run
 #   - every name is checked against our package-name rule before it is kept
-#   - the new list is compared with the old one: a big drop in size is refused, added and removed names are printed, and an
-#     added name that looks like a much more popular name is refused until a person approves it (--approve-lookalikes)
+#   - the new list is compared with the old one: added and removed names are printed in full; too many removed names, a removed
+#     top-ranked name, or ANY added name that looks like an old name is refused until a person approves it
+#   - the new file is written to a temporary file first and swapped in at the end, so a stopped run cannot damage the old list
 import argparse
 import base64
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import tarfile
@@ -42,9 +45,8 @@ MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024    # the real download is about 340 KB; any
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024   # the real tar is about 1.2 MB once unzipped
 MAX_DATA_FILE_BYTES = 5 * 1024 * 1024
 MIN_EXPECTED_NAMES = 1000               # a much shorter list means the file format changed; refuse to save it
-MAX_ALLOWED_DROP = 0.10                 # refuse a new list that is more than 10% shorter than the old one
-MUCH_MORE_POPULAR = 5                   # "much more popular": its rank number is at least 5 times better (smaller)
-MAX_NAMES_PRINTED = 100
+MAX_ALLOWED_REMOVED = 0.10              # refuse a new list that drops more than 10% of the old names
+TOP_NAMES_WATCHED = 1000                # removing any of the 1,000 most popular old names needs a person's approval
 
 DATA_LICENSE_NOTE = (
     "CC BY-SA 4.0, as read from the ecosyste.ms website footer (the site the names were crawled from). "
@@ -125,31 +127,34 @@ def compare_lists(old: list[str], new: list[str]) -> tuple[list[str], list[str]]
     return [name for name in new if name not in old_set], [name for name in old if name not in new_set]
 
 
-def drop_is_too_big(old_count: int, new_count: int) -> bool:
-    """True when the new list is more than MAX_ALLOWED_DROP shorter. A list cut short could hide look-alikes."""
-    return old_count > 0 and new_count < old_count * (1 - MAX_ALLOWED_DROP)
+def too_many_removed(old_count: int, removed_count: int) -> bool:
+    """True when more than MAX_ALLOWED_REMOVED of the old names are gone. A list cut short could hide look-alikes.
+    Counted by names that really disappeared (not by list length, which new additions could hide)."""
+    return old_count > 0 and removed_count > old_count * MAX_ALLOWED_REMOVED
 
 
-def suspicious_additions(old: list[str], new: list[str], added: list[str]) -> list[tuple[str, str]]:
-    """Added names that look like a much more popular name: [(added name, name it imitates)].
-    A poisoned source could add "reqeust" to the list so the real squat stops being flagged; so we look at every
-    new name through the OLD list. The rank comes from the new list (index 0 is the most popular)."""
+def removed_top_names(old: list[str], removed: list[str]) -> list[str]:
+    """Removed names that were among the most popular OLD names (the old file is our trusted baseline)."""
+    top = set(old[:TOP_NAMES_WATCHED])
+    return [name for name in removed if name in top]
+
+
+def suspicious_additions(old: list[str], added: list[str]) -> list[tuple[str, str]]:
+    """EVERY added name that looks like a name of the old list: [(added name, old name it imitates)].
+    A poisoned source could add "reqeust" so the real squat stops being flagged. We do not use the new list's order
+    to decide what is "popular enough" (the attacker controls that order), so a person looks at each one."""
     old_names = build_popular_names(old, "old list")
-    rank = {name: place for place, name in enumerate(new)}
     found: list[tuple[str, str]] = []
     for name in added:
         match = find_lookalike(name, old_names)
-        if match is None:
-            continue
-        target_rank = rank.get(match.popular_name)
-        if target_rank is None or target_rank * MUCH_MORE_POPULAR <= rank[name]:
+        if match is not None:
             found.append((name, match.popular_name))
     return found
 
 
 def print_names(title: str, names: list[str]) -> None:
-    shown = ", ".join(names[:MAX_NAMES_PRINTED]) + (f" ... and {len(names) - MAX_NAMES_PRINTED} more" if len(names) > MAX_NAMES_PRINTED else "")
-    print(f"{title} ({len(names)}): {shown or 'none'}")
+    """Print every name (never cut short: a person has to be able to see them all)."""
+    print(f"{title} ({len(names)}): {', '.join(names) or 'none'}")
 
 
 def build_document(names: list[str], version: str, dropped: list[str], today: date) -> dict:
@@ -173,22 +178,34 @@ def write_document(document: dict, path: Path) -> None:
     """The header is pretty-printed, and the names go one per line so a refresh shows a readable diff."""
     header = json.dumps({"notice": document["notice"]}, indent=1)[:-2]  # drop the closing "\n}" to continue the object
     lines = ",\n".join(f"  {json.dumps(name)}" for name in document["names"])
-    path.write_text(f'{header},\n "names": [\n{lines}\n ]\n}}\n')
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(f'{header},\n "names": [\n{lines}\n ]\n}}\n')
+    os.replace(temporary, path)  # swap in at the end: a stopped run never leaves a half-written list
 
 
-def load_old_names(path: Path) -> list[str]:
-    """The names in the file we are about to replace ([] if there is none yet)."""
+def load_old_names(path: Path, first_run: bool) -> list[str]:
+    """The names in the file we are about to replace. It is our trusted baseline, so anything odd stops the script.
+    Only a missing file is allowed, and only with --first-run."""
+    if not path.exists():
+        if first_run:
+            return []
+        raise ValueError(f"{path} does not exist. Pass --first-run if this is really the first run.")
     try:
-        return list(json.loads(path.read_text())["names"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+        names = json.loads(path.read_text())["names"]
+    except (OSError, ValueError, KeyError, TypeError) as problem:
+        raise ValueError(f"The old list {path} cannot be read ({problem}). Fix it first; nothing was saved.") from problem
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+        raise ValueError(f"The old list {path} is empty or not a list of names. Fix it first; nothing was saved.")
+    return names
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Refresh app/data/popular_packages.json from npm-high-impact.")
     parser.add_argument("--version", default=PINNED_VERSION, help=f"exact version of npm-high-impact (default: the reviewed {PINNED_VERSION})")
     parser.add_argument("--integrity", default=PINNED_INTEGRITY, help="the sha512-... integrity you reviewed for that version")
+    parser.add_argument("--first-run", action="store_true", help="allow a missing old file (only for the very first run)")
     parser.add_argument("--approve-lookalikes", default="", help="comma-separated added names you checked by hand and accept")
+    parser.add_argument("--approve-removals", default="", help="comma-separated top-ranked removed names you checked and accept")
     arguments = parser.parse_args()
     if arguments.version != PINNED_VERSION and arguments.integrity == PINNED_INTEGRITY:
         print("A different version needs its own reviewed --integrity. Nothing was saved.")
@@ -211,19 +228,27 @@ def main() -> int:
         print(f"Only {len(names)} names found; the file format has probably changed. Nothing was saved.")
         return 1
 
-    old_names = load_old_names(OUTPUT_FILE)
+    try:
+        old_names = load_old_names(OUTPUT_FILE, arguments.first_run)
+    except ValueError as problem:
+        print(problem)
+        return 1
     added, removed = compare_lists(old_names, names)
     print_names("Added", added)
     print_names("Removed", removed)
-    if drop_is_too_big(len(old_names), len(names)):
-        print(f"The new list ({len(names)}) is more than {MAX_ALLOWED_DROP:.0%} shorter than the old one ({len(old_names)}). Nothing was saved.")
+    if too_many_removed(len(old_names), len(removed)):
+        print(f"{len(removed)} of the {len(old_names)} old names are gone (more than {MAX_ALLOWED_REMOVED:.0%}). Nothing was saved.")
         return 1
+    approved_removals = {name.strip() for name in arguments.approve_removals.split(",") if name.strip()}
+    unapproved_removals = [name for name in removed_top_names(old_names, removed) if name not in approved_removals]
     approved = {name.strip() for name in arguments.approve_lookalikes.split(",") if name.strip()}
-    suspicious = [(name, target) for name, target in suspicious_additions(old_names, names, added) if name not in approved]
-    if suspicious:
+    suspicious = [(name, target) for name, target in suspicious_additions(old_names, added) if name not in approved]
+    if unapproved_removals or suspicious:
+        for name in unapproved_removals:
+            print(f"CHECK BY HAND: '{name}' was among the {TOP_NAMES_WATCHED} most popular names and was removed.")
         for name, target in suspicious:
-            print(f"CHECK BY HAND: new name '{name}' looks like the much more popular '{target}'.")
-        print("Nothing was saved. If you checked them and they are real, run again with --approve-lookalikes name1,name2")
+            print(f"CHECK BY HAND: new name '{name}' looks like the old name '{target}'.")
+        print("Nothing was saved. If you checked them, run again with --approve-removals a,b and/or --approve-lookalikes c,d")
         return 1
 
     write_document(build_document(names, arguments.version, dropped, date.today()), OUTPUT_FILE)

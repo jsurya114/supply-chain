@@ -246,8 +246,8 @@ Our code is MIT licensed. The data files below are separate and keep their own l
   check it again before redistributing. The file stays separate from our code. Refresh it about twice a year with
   `cd backend && PYTHONPATH=. .venv/bin/python scripts/refresh_popular_packages.py`.
   The script uses one reviewed, pinned version of the source package (sha512 checked), limits download and unzip size,
-  refuses a list that is much shorter, prints added and removed names, and stops on an added name that looks like a
-  much more popular one until a person approves it.
+  refuses a list that loses more than 10% of its names, prints every added and removed name, and stops until a person
+  approves any added name that looks like an old one or any removed top-1,000 name. It writes through a temporary file.
 - **Vulnerabilities and malware reports:** [OSV.dev](https://osv.dev). **Exploit probability:** FIRST.org EPSS.
   **Package facts:** the public npm registry and downloads API.
 

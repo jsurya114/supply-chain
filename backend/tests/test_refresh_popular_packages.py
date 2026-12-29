@@ -146,31 +146,60 @@ def test_added_and_removed_names_are_listed_in_order() -> None:
     assert added == ["d", "e"] and removed == ["b"]
 
 
-def test_a_big_drop_in_name_count_is_refused() -> None:
+def test_too_many_removed_names_are_refused_even_if_new_names_hide_the_length() -> None:
     refresh = load_refresh_script()
 
-    assert refresh.drop_is_too_big(1000, 899)
-    assert not refresh.drop_is_too_big(1000, 900)
-    assert not refresh.drop_is_too_big(1000, 1500)
-    assert not refresh.drop_is_too_big(0, 10)  # no old list: nothing to compare
+    assert refresh.too_many_removed(1000, 101)
+    assert not refresh.too_many_removed(1000, 100)
+    assert not refresh.too_many_removed(0, 10)  # no old list: nothing to compare
+    old = [f"name-{number}" for number in range(1000)]
+    new = old[300:] + [f"new-name-{number}" for number in range(300)]  # same length, 300 names swapped out
+    assert len(new) == len(old)
+    assert refresh.too_many_removed(len(old), len(refresh.compare_lists(old, new)[1]))
 
 
-def test_an_added_name_that_looks_like_a_much_more_popular_one_is_flagged() -> None:
+def test_removing_a_top_ranked_old_name_is_reported() -> None:
+    refresh = load_refresh_script()
+    old = [f"name-{number}" for number in range(2000)]
+
+    assert refresh.removed_top_names(old, ["name-5", "name-1500"]) == ["name-5"]
+
+
+def test_every_added_name_that_looks_like_an_old_name_is_flagged_whatever_its_rank() -> None:
     refresh = load_refresh_script()
     old = ["lodash", "express", "chalk"] + [f"filler-package-{number}" for number in range(40)]
-    new = old + ["lodahs", "totally-different-name"]  # "lodahs" is lodash with two letters swapped, added at the end
 
-    found = refresh.suspicious_additions(old, new, ["lodahs", "totally-different-name"])
+    assert refresh.suspicious_additions(old, ["lodahs", "totally-different-name"]) == [("lodahs", "lodash")]
+    # even next to a name of similar popularity: the order of the new list is controlled by the source, so it is not trusted
+    assert refresh.suspicious_additions(["filler-a-1", "reacts"], ["reactz"]) == [("reactz", "reacts")]
 
-    assert found == [("lodahs", "lodash")]
 
-
-def test_an_added_name_close_to_a_name_of_similar_popularity_is_not_flagged() -> None:
+def test_a_missing_or_broken_old_list_stops_the_script_unless_first_run(tmp_path: Path) -> None:
     refresh = load_refresh_script()
-    old = ["filler-a-1", "reacts"]
-    new = ["filler-a-1", "reacts", "reactz"]  # target rank 1, new name rank 2: not "much more popular"
+    missing, broken, empty = tmp_path / "missing.json", tmp_path / "broken.json", tmp_path / "empty.json"
+    broken.write_text("{not json")
+    empty.write_text('{"names": []}')
 
-    assert refresh.suspicious_additions(old, new, ["reactz"]) == []
+    assert refresh.load_old_names(missing, first_run=True) == []
+    for path in (missing, broken, empty):
+        with pytest.raises(ValueError):
+            refresh.load_old_names(path, first_run=False)
+    for path in (broken, empty):
+        with pytest.raises(ValueError):  # --first-run only excuses a MISSING file
+            refresh.load_old_names(path, first_run=True)
+
+
+def test_the_new_list_is_swapped_in_at_the_end_and_leaves_no_temporary_file(tmp_path: Path) -> None:
+    refresh = load_refresh_script()
+    folder = tmp_path / "output"  # tmp_path also holds a database file from a shared fixture
+    folder.mkdir()
+    target = folder / "list.json"
+    target.write_text("old")
+
+    refresh.write_document(refresh.build_document(["lodash"], "1.0.0", [], datetime(2026, 1, 2).date()), target)
+
+    assert json.loads(target.read_text())["names"] == ["lodash"]
+    assert [path.name for path in folder.iterdir()] == ["list.json"]
 
 
 def test_the_script_refuses_to_save_a_poisoned_list_until_a_person_approves(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
@@ -207,7 +236,7 @@ def test_the_script_refuses_to_save_a_poisoned_list_until_a_person_approves(tmp_
     monkeypatch.setattr("sys.argv", arguments)
     assert refresh.main() == 1
     text = capsys.readouterr().out
-    assert "Added (1): lodahs" in text and "CHECK BY HAND: new name 'lodahs'" in text
+    assert "Added (1): lodahs" in text and "CHECK BY HAND: new name 'lodahs' looks like the old name 'lodash'" in text
     assert output.read_text() == original_text  # nothing was saved
 
     monkeypatch.setattr("sys.argv", arguments + ["--approve-lookalikes", "lodahs"])
