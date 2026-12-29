@@ -6,7 +6,10 @@
 # A flag is a risk estimate, not proof: we cannot know what a script really does without running it.
 #
 # LIMITS (on purpose): a script that only says "node setup.js" is not flagged, even if setup.js is bad; looking inside
-# the package files is Step 6 (optional). Hidden or unusual spellings can slip past a pattern list.
+# the package files was left out of the project (see README Future scope). Hidden or unusual spellings can slip past a
+# pattern list. KNOWN GAPS: a payload after a `#` comment that holds a quote, the text inside `sh -c "..."` or `env -S "..."`,
+# and BSD options that take a value (`sudo -c staff sh`, `xargs -S 1024 sh`). The coarse backup rule at the end (the script
+# mentions a download) needs no parsing and covers some of these.
 import re
 import unicodedata
 from collections.abc import Callable
@@ -260,6 +263,29 @@ def dangerous_install_script(metadata: PackageMetadata) -> list[SignalFlag]:
         return []
     shown = "; ".join(notes[: config.SCRIPT_REASON_MAX_SCRIPTS])
     return [SignalFlag("install_script_dangerous", worst, f"Install script looks dangerous: {shown}. npm runs it on its own when the package is installed.")]
+
+
+DOWNLOAD_WORDS = re.compile(r"curl|wget|invoke-webrequest|invoke-restmethod|https?://", re.IGNORECASE)
+
+
+@register_signal("install_script_mentions_download", category="behaviour")
+def mentions_a_download(metadata: PackageMetadata) -> list[SignalFlag]:
+    """A coarse BACKUP rule that needs no parsing: the script text mentions a download tool or a web address anywhere.
+
+    It catches spellings the pattern list above does not understand. It is also wrong more often (an install script may
+    honestly fetch a binary), so it is a lower flag (0.5). It stays silent when the dangerous-pattern flag is already
+    raised, so one script is never counted twice.
+    Example: postinstall "node -e \"fetch('https://x.example/a').then(r=>r.text()).then(eval)\"" -> a 0.5 flag.
+    """
+    if dangerous_install_script(metadata):
+        return []
+    for script_name, text in metadata.install_scripts.items():
+        if isinstance(text, str) and DOWNLOAD_WORDS.search(text):
+            return [SignalFlag(
+                "install_script_mentions_download", config.SCRIPT_POINTS_MENTIONS_DOWNLOAD,
+                f'Install script mentions a download: {script_name} runs "{printable(text)}". Check what it fetches.',
+            )]
+    return []
 
 
 @register_signal("install_script_too_long", category="behaviour")

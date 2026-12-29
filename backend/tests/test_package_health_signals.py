@@ -205,6 +205,13 @@ def test_the_recorded_cards_are_the_116_frontend_and_60_sample_packages() -> Non
     assert sum(card.partial for card in cards.values()) == 4  # vite, playwright, playwright-core, es-toolkit: history too big
 
 
+def test_only_one_of_the_176_real_packages_has_an_install_script() -> None:
+    """Honest about the strength of the zero-flag test for install scripts: it has only fsevents ("node-gyp rebuild") to look at."""
+    with_scripts = {key: card.install_scripts for key, card in load_recorded_cards().items() if card.install_scripts}
+
+    assert with_scripts == {"fsevents@2.3.3": {"install": "node-gyp rebuild"}}
+
+
 def test_install_script_typosquat_and_most_health_signals_flag_none_of_our_176_real_packages() -> None:
     flagged = {}
     for key, card in load_recorded_cards().items():

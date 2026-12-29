@@ -50,6 +50,7 @@ SCRIPT_POINTS_BASE64_AND_RUN = 0.7     # decodes base64 and runs the result (eva
 SCRIPT_POINTS_EVAL = 0.6               # eval( or new Function( on its own
 SCRIPT_POINTS_POWERSHELL = 0.6         # powershell on its own (not needed by a package that also works on Mac and Linux)
 SCRIPT_POINTS_BASE64 = 0.4             # decodes base64 on its own
+SCRIPT_POINTS_MENTIONS_DOWNLOAD = 0.5  # backup rule: the script text mentions a download tool or a web address anywhere (no parsing)
 SCRIPT_POINTS_TRUNCATED = 0.3          # the script is longer than we keep, so the rest was not checked
 SCRIPT_REASON_MAX_CHARS = 300          # the script line shown in a reason is cut to this length
 SCRIPT_REASON_MAX_SCRIPTS = 3          # a reason shows at most this many scripts

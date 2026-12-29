@@ -199,7 +199,12 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   true for many honest packages too: for example, `redux`, `destroy` and `toidentifier` are flagged for a normal
   hand-over of maintainers. Unknown data is never flagged, and each flag adds only a few points.
   A list of dangerous patterns can never be complete: a determined author can spell the same thing in a way we do not
-  match, so a package with no install-script flag is not proven safe.
+  match, so a package with no install-script flag is not proven safe. Known gaps: a payload after a `#` comment that
+  contains a quote, the text inside `sh -c "..."` and `env -S "..."`, and BSD options that take a value (such as
+  `sudo -c staff sh`). A coarse backup rule flags any install script that mentions `curl`, `wget`, `Invoke-WebRequest`,
+  `Invoke-RestMethod` or an `http(s)://` address at a lower level (0.5); it needs no parsing, but it also flags honest
+  scripts that only print a link. On our 176 real packages it flags none, but only one of them (fsevents) has an
+  install script, so that is weak evidence.
 - **Publisher-change checks are simple.** (a) A person publishing after a build robot ("GitHub Actions") is not
   flagged, because the robot is treated as normal on either side. (b) We compare only the two newest releases, so an
   attacker who publishes twice can make a publisher change look like a normal sequence. Treat the flag as a hint.
