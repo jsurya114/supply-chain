@@ -35,7 +35,7 @@ TYPOSQUAT_HIGH_FACTOR = 0.25           # ... by this factor. Download counts can
 TYPOSQUAT_REDUCE_DOWNLOADS = 10_000    # between this and the line above, the points are cut ...
 TYPOSQUAT_REDUCED_FACTOR = 0.5         # ... by this factor. Unknown downloads change nothing.
 
-# --- Part 2, Step 5: install scripts (see app/signals/install_scripts.py) ---
+# --- Part 2, Step 5: install scripts and package health (see app/signals/install_scripts.py and health.py) ---
 # Install scripts: only DANGEROUS patterns raise points. A plain "node-gyp rebuild" or "node install.js" is normal.
 SCRIPT_POINTS_REMOTE_CODE = 0.9        # curl/wget piped into a shell, node -e with a web address, powershell that downloads or hides
 SCRIPT_POINTS_DOWNLOAD_AND_RUN = 0.8   # downloads a file, then makes it executable or runs it
@@ -46,6 +46,18 @@ SCRIPT_POINTS_BASE64 = 0.4             # decodes base64 on its own
 SCRIPT_POINTS_TRUNCATED = 0.3          # the script is longer than we keep, so the rest was not checked
 SCRIPT_REASON_MAX_CHARS = 300          # the script line shown in a reason is cut to this length
 SCRIPT_REASON_MAX_SCRIPTS = 3          # a reason shows at most this many scripts
+# Health: each strong fact is a small flag on its own; weak facts only add a little when a strong one is present.
+HEALTH_NEW_PACKAGE_DAYS = 30           # first published less than this many days ago
+HEALTH_POINTS_NEW_PACKAGE = 0.30
+HEALTH_POINTS_PUBLISHER_CHANGED = 0.35 # the person who published this version differs from the one before
+HEALTH_LOW_DOWNLOADS = 50              # fewer weekly downloads than this (for a package older than the line above)
+HEALTH_POINTS_LOW_DOWNLOADS = 0.20
+HEALTH_ABANDONED_DAYS = 730            # last release more than this many days ago (about 2 years) ...
+HEALTH_ABANDONED_MAX_DOWNLOADS = 10_000  # ... and fewer weekly downloads than this: a quiet package nobody looks after
+HEALTH_POINTS_ABANDONED = 0.15
+HEALTH_POINTS_PER_WEAK_FACT = 0.05     # one maintainer, no repository link, no provenance
+# npm user names cannot contain spaces, so nobody can register an account with this name: it is the real CI publisher.
+CI_PUBLISHER_NAMES = ("GitHub Actions",)
 
 # --- Part 2, Step 3: known-malicious packages (see app/malicious/) ---
 MALICIOUS_ID_PREFIX = "MAL-"           # OSV ids from the OpenSSF malicious-packages reports; only these count as confirmed

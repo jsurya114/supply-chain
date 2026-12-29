@@ -170,6 +170,11 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   dashes, dots or underscores. Look-alikes more than one letter away, and scope tricks (an unscoped copy of a scoped
   name), are not detected. It also only knows about the popular names in its list, so a copy of an unpopular package
   is not caught, and a flag is a risk estimate, not proof.
+- **Install-script and health flags are small hints.** Only dangerous install-script patterns (such as `curl ... | sh`)
+  are flagged, and the script is only read, never run; a harmless-looking `node setup.js` that does something bad
+  inside `setup.js` is not caught. Health flags (new package, changed publisher, very few downloads, abandoned) are
+  true for many honest packages too: for example, `redux`, `destroy` and `toidentifier` are flagged for a normal
+  hand-over of maintainers. Unknown data is never flagged, and each flag adds only a few points.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
   which can break things. A fix may also be a big version jump, so test your app afterwards.
 - **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists
@@ -254,4 +259,5 @@ Our code is MIT licensed. The data files below are separate and keep their own l
 ## Future scope
 
 Supply chain signals, a score-over-time chart on the History page, dependency graph, PDF export, more ecosystems,
-a command-line tool and CI plugin.
+a command-line tool and CI plugin. Another idea we left out on purpose: reading the code inside each downloaded
+package (static inspection of the package files, never running them) to catch what install-script checks cannot see.
