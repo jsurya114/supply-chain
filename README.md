@@ -101,12 +101,35 @@ Scans run in the background. The page asks for progress every 1.5 seconds.
 
 ### The score
 
-- **Package score** = `100 × (0.6 × CVSS/10 + 0.4 × EPSS)`. CVSS says how bad a problem is (0 to 10).
-  EPSS says how likely it is to be attacked (0 to 1).
+- **Package score** = `100 × (0.6 × CVSS/10 + 0.4 × EPSS)` for known vulnerabilities, **plus** `100 × (0.20 × behaviour +
+  0.15 × typosquat + 0.15 × health)` for the warning signs of Part 2. CVSS says how bad a problem is (0 to 10), EPSS says
+  how likely it is to be attacked (0 to 1). Each signal group is the sum of its flags' points, from 0 to 1. The total is
+  capped at 100.
+- **Phase 1 scoring is unchanged. The signal weights are added on top, so weights are not normalised to 1. This keeps
+  old scores stable, and signals alone can reach at most 50 (Medium).** A project with no warning flags scores exactly
+  what it scored before.
+- **Confirmed malware:** a package with an OSV `MAL-` report scores 100 (Critical), whatever else is known.
 - **Project score** = the worst package score, plus up to 10 points for the share of risky packages, capped at 100.
   One critical package cannot be averaged away.
 - **Labels:** 0–29 Low, 30–59 Medium, 60–79 High, 80–100 Critical.
 - **Fix order** = package score, plus bonuses for packages that many others depend on or that are close to your project.
+- **Incomplete checks:** if a check could not be done (the malware check, or the registry was down, partial or out of
+  time), the package is marked *incomplete* with the reason. A score of 0 on an incomplete package means "nothing found
+  in the checks that ran", never "clean".
+
+Every score comes with a breakdown of where each point came from. Worked examples (the first four use real data):
+
+| Package | Breakdown | Score |
+|---|---|---|
+| `lodash` 4.17.15 (worst CVSS 8.1, EPSS 0.20608), no flags | 48.6 + 8.2 | **57 Medium** |
+| the same lodash plus a "publisher changed" flag (0.35), *hypothetical* | 48.6 + 8.2 + 5.3 (health: 0.35 × 0.15 × 100) | **62 High** |
+| `redux` 5.0.1, only the real "publisher changed" flag | 5.3 | **5 Low** |
+| `destroy` 1.0.4, that flag plus "no provenance" (0.40) | 6.0 | **6 Low** |
+| made-up look-alike name + `curl … \| sh` script + brand new | 18.0 + 13.5 + 4.5 | **36 Medium** |
+| a package with a `MAL-` report | set to 100 | **100 Critical** |
+
+The second row shows a real effect: a small warning sign can move a package across a label line (57 Medium to 62 High).
+That is why every flag shows its reason and its points, and why flags are small. Signals are hints, not proof.
 
 The weights are in `backend/app/config.py`.
 
@@ -177,6 +200,9 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   hand-over of maintainers. Unknown data is never flagged, and each flag adds only a few points.
   A list of dangerous patterns can never be complete: a determined author can spell the same thing in a way we do not
   match, so a package with no install-script flag is not proven safe.
+- **Publisher-change checks are simple.** (a) A person publishing after a build robot ("GitHub Actions") is not
+  flagged, because the robot is treated as normal on either side. (b) We compare only the two newest releases, so an
+  attacker who publishes twice can make a publisher change look like a normal sequence. Treat the flag as a hint.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
   which can break things. A fix may also be a big version jump, so test your app afterwards.
 - **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists

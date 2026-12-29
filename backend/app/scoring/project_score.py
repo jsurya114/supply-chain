@@ -19,3 +19,8 @@ def calculate_project_score(package_risks: list[PackageRisk]) -> int:
     risky_count = sum(1 for risk in package_risks if risk.score >= RISKY_PACKAGE_SCORE_THRESHOLD)
     bonus = PROJECT_RISKY_SHARE_MAX_BONUS * risky_count / len(package_risks)
     return min(100, round_half_up(worst_score + bonus))
+
+
+def count_incomplete(package_risks: list[PackageRisk]) -> int:
+    """How many packages had a check that could not be done. Shown next to the project score so it never looks complete."""
+    return sum(1 for risk in package_risks if risk.incomplete)

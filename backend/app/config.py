@@ -12,10 +12,17 @@ OSV_VULN_URL = "https://api.osv.dev/v1/vulns/{vuln_id}"
 EPSS_URL = "https://api.first.org/data/v1/epss"
 REQUEST_TIMEOUT_SECONDS = 15
 
-# --- Part 1 scoring weights (must add up to 1.0) ---
-# Part 2 will switch to the five-signal weights from the brief.
+# --- Part 1 scoring weights (the known-vulnerability part: these two add up to 1.0, worth up to 100 points) ---
 WEIGHT_CVSS = 0.6
 WEIGHT_EPSS = 0.4
+# --- Part 2, Step 7: the signal groups are ADDED ON TOP of the Part 1 score, so the weights overall are NOT normalised
+# to 1. This keeps every old score exactly the same. Signals alone reach at most 100 x 0.5 = 50 (Medium); the total is
+# capped at 100. A confirmed malware report (MAL- id) sets the package score to MALICIOUS_SCORE.
+WEIGHT_BEHAVIOUR = 0.20
+WEIGHT_TYPOSQUAT = 0.15
+WEIGHT_HEALTH = 0.15
+SIGNAL_GROUP_WEIGHTS = {"behaviour": WEIGHT_BEHAVIOUR, "typosquat": WEIGHT_TYPOSQUAT, "health": WEIGHT_HEALTH}
+MALICIOUS_SCORE = 100
 
 # --- Part 2: supply chain signals (see app/signals/) ---
 # Every signal belongs to one group. Phase 2 Step 7 gives each group its own weight in the package score.

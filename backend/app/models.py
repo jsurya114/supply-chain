@@ -88,6 +88,35 @@ class PackageRisk:
     highest_epss: float | None  # highest exploit chance among its vulnerabilities (0-1)
     vulnerability_count: int
     introduced_via: list[str]   # how it got in: ["express@4.17.1", "accepts@1.3.7"]; direct = just itself
+    # Phase 2, Step 7 (empty/None/False when the signals were not run, which is how Phase 1 scans look):
+    score_parts: list["ScorePart"] = field(default_factory=list)   # where the points came from, in order
+    flags: list["SignalFlag"] = field(default_factory=list)        # the warning signs behind the signal points
+    malicious: "MaliciousFinding | None" = None                    # a MAL- report: the score is then 100
+    incomplete: bool = False                                       # True if a check could not be done: never read as "clean"
+    incomplete_reasons: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ScorePart:
+    """One line of "why this score": a label, the points it added (before rounding), and the numbers behind it.
+
+    Example: ScorePart("Health", 5.25, "flags add up to 0.35, weight 0.15")
+    """
+
+    label: str
+    points: float
+    detail: str
+
+
+@dataclass(frozen=True)
+class SignalChecks:
+    """How complete the Phase 2 checks were for one package (so a score can say "incomplete" instead of looking clean).
+
+    registry is "complete", "partial" (only some facts could be read), "unavailable" (registry down) or "skipped" (out of time).
+    """
+
+    malware_checked: bool = True
+    registry: str = "complete"
 
 
 @dataclass
@@ -116,6 +145,7 @@ class RiskReport:
     total_packages: int
     vulnerable_packages: int
     critical_issues: int             # count of Critical vulnerabilities
+    incomplete_packages: int = 0     # packages whose Phase 2 checks could not all be done (see PackageRisk.incomplete)
     package_risks: list[PackageRisk] = field(default_factory=list)  # worst first
     fixes: list[FixSuggestion] = field(default_factory=list)        # do first, first
 
