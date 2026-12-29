@@ -24,6 +24,15 @@ SIGNAL_MIN_POINTS = 0.0   # a flag's points run from 0 (barely worrying) ...
 SIGNAL_MAX_POINTS = 1.0   # ... to 1 (as bad as it gets)
 # Thresholds for individual signals (how many days is "very new", and so on) are added here with each signal.
 
+# --- Part 2, Step 3: known-malicious packages (see app/malicious/) ---
+MALICIOUS_ID_PREFIX = "MAL-"           # OSV ids from the OpenSSF malicious-packages reports; only these count as confirmed
+OSV_PAGE_URL = "https://osv.dev/vulnerability/{vuln_id}"
+MAX_MALWARE_SUMMARY_LENGTH = 300       # the summary comes from outside, so it is cut to this length
+MALICIOUS_MESSAGE = (
+    "Reported as malicious code, not as a vulnerability. Remove it, and treat any secrets "
+    "(tokens, keys, passwords) that were available where it was installed as exposed."
+)
+
 # --- Part 2, Step 2: npm registry metadata (see app/npm_registry/) ---
 NPM_DOWNLOADS_URL = "https://api.npmjs.org/downloads/point/last-week/"
 NPM_DOWNLOADS_BULK_SIZE = 128          # the downloads API takes at most 128 names per request (unscoped names only)

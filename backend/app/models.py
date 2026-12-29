@@ -162,6 +162,23 @@ class PackageMetadata:
 
 
 @dataclass(frozen=True)
+class MaliciousFinding:
+    """A package that OSV lists in a malware report (an id starting with "MAL-").
+
+    This is a different kind of result from a vulnerability: the package itself is the attack,
+    so it has no CVSS or EPSS score. `summary` is None if the report could not be downloaded;
+    the ids alone are enough to confirm it.
+    """
+
+    name: str
+    version: str
+    ids: tuple[str, ...]    # e.g. ("MAL-2025-20690",), sorted
+    summary: str | None
+    urls: tuple[str, ...]   # one osv.dev page per id
+    message: str            # the plain-words explanation shown to the user
+
+
+@dataclass(frozen=True)
 class SignalFlag:
     """One warning sign about one package, written by a signal (see app/signals/).
 
