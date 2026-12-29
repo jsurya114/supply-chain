@@ -235,12 +235,14 @@ def test_after_the_vulnerability_check_the_malware_check_asks_osv_for_nothing_ne
     assert "flatmap-stream@0.1.1" in result.findings
 
 
-def test_a_malware_report_still_shows_in_the_vulnerability_list_until_the_scan_shows_malware_findings() -> None:
-    """Fail-safe: nothing hides a MAL- report yet. (The skip comes back in Step 8, together with showing the finding.)"""
-    findings = find_vulnerabilities([FLATMAP], cache=LookupCache(), http_client=FakeOsv().client())
+def test_a_malware_report_is_not_listed_as_a_vulnerability_because_the_scan_shows_it_as_a_malware_finding() -> None:
+    """The MAL- skip is back (Step 8), in the same commit that shows the malware finding in the scan result."""
+    osv = FakeOsv()
+    findings = find_vulnerabilities([FLATMAP], cache=LookupCache(), http_client=osv.client())
 
     ids = [vulnerability.id for vulnerability in findings["flatmap-stream@0.1.1"]]
-    assert "MAL-2025-20690" in ids and "GHSA-mh6f-8j2x-4483" in ids
+    assert "GHSA-mh6f-8j2x-4483" in ids and not any(vulnerability_id.startswith("MAL-") for vulnerability_id in ids)  # ordinary advisories stay
+    assert "MAL-2025-20690" not in osv.record_requests  # not even downloaded here: the malware check reads it
 
 
 def test_duplicate_packages_in_the_list_are_checked_once() -> None:

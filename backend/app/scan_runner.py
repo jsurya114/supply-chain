@@ -1,5 +1,6 @@
 # scan_runner.py: runs the whole pipeline for one scan, in the background.
-#   fetch (GitHub only) -> read dependencies -> check vulnerabilities (+EPSS) -> score -> save
+#   fetch (GitHub only) -> read dependencies -> check vulnerabilities (+EPSS) -> malware reports -> package facts
+#   -> warning signs -> score -> save
 # After each stage it updates the scan's status so the dashboard can show progress.
 # Any failure is turned into a friendly message saved on the scan (never a crash trace).
 import logging
@@ -18,6 +19,7 @@ from app.ingestion.github_fetcher import fetch_dependency_files, repository_name
 from app.parsing.dependency_resolver import resolve_dependencies
 from app.parsing.errors import DependencyParseError
 from app.scoring.risk_report import build_risk_report
+from app.supply_chain_checks import run_supply_chain_checks
 from app.vulnerabilities.epss_finder import add_epss_scores
 from app.vulnerabilities.errors import VulnerabilityLookupError
 from app.vulnerabilities.vulnerability_finder import find_vulnerabilities
@@ -52,10 +54,13 @@ def run_scan(scan_id: int, uploaded_files: DependencyFiles | None = None, github
         findings = find_vulnerabilities(dependencies.packages)
         warning = try_to_add_epss_scores(findings)
 
-        scan_repository.update_stage(connection, scan_id, STAGE_SCORING)
-        report = build_risk_report(dependencies, findings)
+        checks = run_supply_chain_checks(dependencies.packages, lambda stage: scan_repository.update_stage(connection, scan_id, stage))
+        warning = " ".join(note for note in (warning, checks.warning) if note) or None
 
-        scan_repository.save_completed_scan(connection, scan_id, report, findings, warning)
+        scan_repository.update_stage(connection, scan_id, STAGE_SCORING)
+        report = build_risk_report(dependencies, findings, checks.flags_by_key, checks.malicious_by_key, checks.checks_by_key)
+
+        scan_repository.save_completed_scan(connection, scan_id, report, findings, warning, signals_checked=True)
     except (IngestionError, DependencyParseError, VulnerabilityLookupError) as error:
         scan_repository.mark_failed(connection, scan_id, str(error))
     except Exception:  # noqa: BLE001 - last safety net; details go to the log, not to the user

@@ -206,6 +206,9 @@ STUCK_SCAN_MINUTES = 10
 STAGE_FETCHING_REPOSITORY = "fetching_repository"
 STAGE_READING_DEPENDENCIES = "reading_dependencies"
 STAGE_CHECKING_VULNERABILITIES = "checking_vulnerabilities"
+STAGE_CHECKING_MALWARE = "checking_malware"
+STAGE_READING_PACKAGE_FACTS = "reading_package_facts"
+STAGE_LOOKING_FOR_WARNING_SIGNS = "looking_for_warning_signs"
 STAGE_SCORING = "scoring"
 STAGE_DONE = "done"
 

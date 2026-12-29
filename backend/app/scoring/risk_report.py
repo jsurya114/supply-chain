@@ -18,12 +18,15 @@ def build_risk_report(
     """Grade every package, grade the project, and rank the fixes.
 
     The last three arguments are the Phase 2 results (warning flags, malware findings, how complete the checks were),
-    each keyed by "name@version". Left out, the report is exactly the Part 1 report.
+    each keyed by "name@version". Left out, the report is exactly the Part 1 report. Once ANY of them is given, a package
+    with no entry in `checks_by_key` counts as NOT checked (incomplete), never as complete: silence is not "clean".
 
     Example: for a project whose worst package is minimist 1.2.0 (CVSS 9.8, EPSS 0.05)
              the report has project_label "High" and a fix "Upgrade minimist from 1.2.0 to 1.2.6."
     """
     chains = find_shortest_chains(dependencies.tree)
+    phase_2_ran = any(argument is not None for argument in (flags_by_key, malicious_by_key, checks_by_key))
+    not_checked = SignalChecks(malware_checked=False, registry="unavailable")
 
     package_risks = [
         score_package(
@@ -35,7 +38,7 @@ def build_risk_report(
             introduced_via=chains.get(package.key, [package.key]),
             flags=(flags_by_key or {}).get(package.key),
             malicious=(malicious_by_key or {}).get(package.key),
-            checks=(checks_by_key or {}).get(package.key),
+            checks=(checks_by_key or {}).get(package.key, not_checked) if phase_2_ran else None,
         )
         for package in dependencies.packages
     ]

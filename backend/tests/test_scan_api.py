@@ -39,8 +39,8 @@ def test_upload_lockfile_then_fetch_the_finished_result(client: TestClient) -> N
     assert scan["summary"] == {
         "project_score": 63, "project_label": "High", "total_packages": 9,
         "vulnerable_packages": 2, "critical_issues": 1,
-        "signals_checked": False, "malware_packages": None, "incomplete_packages": None, "unchecked_count": None,
-        "skipped_for_time_count": None, "unavailable_count": None, "partial_count": None,  # a Part 1 scan: "not run", never 0
+        "signals_checked": True, "malware_packages": 0, "incomplete_packages": 0, "unchecked_count": 0,
+        "skipped_for_time_count": 0, "unavailable_count": 0, "partial_count": 0,  # the Part 2 checks ran and found nothing (offline fakes)
     }
     assert scan["warning"] is None
     assert len(scan["packages"]) == 9

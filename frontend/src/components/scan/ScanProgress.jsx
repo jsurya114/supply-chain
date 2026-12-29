@@ -1,6 +1,7 @@
 // ScanProgress.jsx: the "scanning" panel. A radar on one side and a checklist on the other
 // that ticks off as the backend finishes each stage:
-//   Downloading the repository (GitHub scans only) > Reading dependencies > Checking vulnerabilities > Scoring
+//   Downloading the repository (GitHub scans only) > Reading dependencies > Checking vulnerabilities > Checking known
+//   malware reports > Reading package facts > Looking for warning signs > Scoring
 // It shows whatever stage the backend last reported, so a refresh or a second tab shows the same progress.
 import { Check, LoaderCircle } from 'lucide-react'
 import { isGithubSource } from '../../utils/format'
@@ -11,6 +12,9 @@ const ALL_STEPS = [
   { stage: 'fetching_repository', text: 'Downloading the repository' },
   { stage: 'reading_dependencies', text: 'Reading dependencies' },
   { stage: 'checking_vulnerabilities', text: 'Checking vulnerabilities' },
+  { stage: 'checking_malware', text: 'Checking known malware reports' },
+  { stage: 'reading_package_facts', text: 'Reading package facts' },
+  { stage: 'looking_for_warning_signs', text: 'Looking for warning signs' },
   { stage: 'scoring', text: 'Scoring risk' },
 ]
 
@@ -53,7 +57,7 @@ export default function ScanProgress({ scan }) {
           })}
         </ol>
 
-        <p className="muted small">This usually takes under a minute.</p>
+        <p className="muted small">This usually takes a minute or two.</p>
       </div>
     </Card>
   )

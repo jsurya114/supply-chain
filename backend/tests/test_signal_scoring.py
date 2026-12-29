@@ -213,8 +213,18 @@ def test_a_project_with_no_signals_scores_exactly_as_before() -> None:
     with_empty_phase_2 = build_risk_report(SAMPLE, FINDINGS, {}, {}, {})
 
     assert (plain.project_score, plain.project_label) == (63, "High")  # the Part 1 number from test_risk_report.py
-    assert with_empty_phase_2.project_score == 63 and with_empty_phase_2.incomplete_packages == 0
+    assert plain.incomplete_packages == 0  # Part 1 callers: nothing was supposed to be checked
+    assert with_empty_phase_2.project_score == 63
     assert [risk.score for risk in with_empty_phase_2.package_risks] == [risk.score for risk in plain.package_risks]
+
+
+def test_once_phase_2_ran_a_package_with_no_check_record_counts_as_not_checked() -> None:
+    """Silence is not "clean": empty maps mean no package was recorded as checked, so every package is incomplete."""
+    report = build_risk_report(SAMPLE, FINDINGS, {}, {}, {})
+
+    assert report.incomplete_packages == len(report.package_risks) == 9
+    assert all(risk.checks == SignalChecks(malware_checked=False, registry="unavailable") for risk in report.package_risks)
+    assert score_package("a@1", "a", "1", True, [], ["a@1"]).incomplete is False  # a direct Part 1 call is still not marked
 
 
 def test_one_confirmed_malware_package_makes_the_project_100() -> None:
@@ -234,7 +244,8 @@ def test_signal_points_count_in_the_project_score_and_the_risky_share() -> None:
 
 def test_the_project_reports_how_many_packages_are_incomplete() -> None:
     down = SignalChecks(registry="unavailable")
-    report = build_risk_report(SAMPLE, FINDINGS, checks_by_key={"debug@2.6.9": down, "ms@2.0.0": SignalChecks(malware_checked=False)})
+    everything_else = {package.key: SignalChecks() for package in SAMPLE.packages}
+    report = build_risk_report(SAMPLE, FINDINGS, checks_by_key={**everything_else, "debug@2.6.9": down, "ms@2.0.0": SignalChecks(malware_checked=False)})
 
     assert report.incomplete_packages == 2 and count_incomplete(report.package_risks) == 2
     assert calculate_project_score(report.package_risks) == 63  # incompleteness is shown beside the score, it does not change it
