@@ -229,6 +229,20 @@ against a running server.
 - **When hosting:** a package inside the npm registry can still point npm at another address. Limit the backend's
   network access to `registry.npmjs.org`, `api.osv.dev`, `api.first.org` and `github.com`.
 
+## Data sources
+
+Our code is MIT licensed. The data files below are separate and keep their own licenses.
+
+- **Popular package names** (`backend/app/data/popular_packages.json`, used to spot look-alike names): the list
+  from the `npm-high-impact` package by Titus Wormer (wooorm), MIT licensed, version and date recorded in the file.
+  Its names were crawled via [ecosyste.ms](https://ecosyste.ms). The `ecosyste.ms` website footer lists
+  CC BY-SA 4.0 for its data, so we treat this file as CC BY-SA 4.0 and give credit here.
+  **That license was read from the website footer. It is not an explicit statement about this data set,** so
+  check it again before redistributing. The file stays separate from our code. Refresh it about twice a year with
+  `cd backend && PYTHONPATH=. .venv/bin/python scripts/refresh_popular_packages.py`.
+- **Vulnerabilities and malware reports:** [OSV.dev](https://osv.dev). **Exploit probability:** FIRST.org EPSS.
+  **Package facts:** the public npm registry and downloads API.
+
 ## Future scope
 
 Supply chain signals, a score-over-time chart on the History page, dependency graph, PDF export, more ecosystems,
