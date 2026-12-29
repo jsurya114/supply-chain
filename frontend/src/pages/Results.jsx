@@ -84,7 +84,7 @@ function CompletedScan({ scan }) {
       {hasVulnerabilities ? (
         <>
           <FixSuggestions fixes={scan.fixes} />
-          <VulnerabilityTable vulnerabilities={scan.vulnerabilities} />
+          <VulnerabilityTable vulnerabilities={scan.vulnerabilities} fixes={scan.fixes} />
         </>
       ) : (
         <Card className="empty-state">
