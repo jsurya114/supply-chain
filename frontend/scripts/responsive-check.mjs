@@ -347,6 +347,35 @@ function mockHistory(page, scans, total = scans.length) {
   return page.route('**/api/scans?**', (route) => route.fulfill({ json: { scans, total } }))
 }
 
+
+// ---------------------------------------------------------------- trend chart states (Step 11)
+const trendScan = (id, day, score, changes = {}) => historyScan(id, {
+  project_name: 'shop', created_at: `2026-12-${String(day).padStart(2, '0')}T10:00:00+00:00`, project_score: score,
+  project_label: score >= 80 ? 'Critical' : score >= 60 ? 'High' : score >= 30 ? 'Medium' : 'Low', vulnerable_packages: Math.round(score / 10),
+  signals_checked: true, malware_packages: 0, incomplete_packages: 0, ...changes,
+})
+const NEWEST_FIRST = (scans) => [...scans].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+// ONE finished scan (plus a failed one): a score card, no chart.
+const TREND_ONE = NEWEST_FIRST([trendScan(9301, 3, 62), historyScan(9302, { status: 'failed', ...noScore, project_name: 'broken-repo' })])
+// SEVERAL scans of one project, getting better, and a second project with two scans.
+const TREND_SEVERAL = NEWEST_FIRST([
+  trendScan(9311, 1, 91), trendScan(9312, 4, 83), trendScan(9313, 7, 70), trendScan(9314, 10, 62), trendScan(9315, 13, 41), trendScan(9316, 16, 28),
+  trendScan(9317, 5, 20, { project_name: 'blog' }), trendScan(9318, 12, 35, { project_name: 'blog' }),
+])
+// MIXED: two older scans (vulnerabilities only), one not fully checked, two fully checked, plus a failed and a running scan.
+const TREND_MIXED = NEWEST_FIRST([
+  trendScan(9321, 1, 57, { signals_checked: false, malware_packages: null, incomplete_packages: null }),
+  trendScan(9322, 4, 57, { signals_checked: false, malware_packages: null, incomplete_packages: null }),
+  trendScan(9323, 8, 62, { incomplete_packages: 3 }),
+  trendScan(9324, 12, 100, { malware_packages: 1 }),
+  trendScan(9325, 15, 34),
+  historyScan(9326, { status: 'failed', ...noScore }),
+  historyScan(9327, { status: 'running', ...noScore }),
+])
+
+// The chart draws its line over about a second and a half; wait so the photo shows the finished chart.
+const settleChart = (page) => page.waitForTimeout(2000)
+
 const PAGES = [
   { name: 'not-found', path: '/no-such-page', needsLogin: false },
   { name: 'login', path: '/login', needsLogin: false },
@@ -485,6 +514,15 @@ const PAGES = [
   {
     name: 'history-long-names', path: '/history', needsLogin: true,
     beforeGoto: (page) => mockHistory(page, TRICKY_HISTORY, 45), // 45 in total, so "Show more" appears
+  },
+
+  // ---- Trend chart states (Step 11)
+  { name: 'history-trend-one', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, TREND_ONE), prepare: settleChart },
+  { name: 'history-trend-several', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, TREND_SEVERAL), prepare: settleChart },
+  { name: 'history-trend-mixed', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, TREND_MIXED), prepare: settleChart },
+  {
+    name: 'history-trend-table-open', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, TREND_MIXED),
+    prepare: async (page) => { await settleChart(page); await page.getByRole('button', { name: /show the scores as a table/i }).click() },
   },
   { name: 'history-empty', path: '/history', needsLogin: true, beforeGoto: (page) => mockHistory(page, []) },
   {

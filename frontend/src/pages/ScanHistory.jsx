@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { deleteScan, fetchScanHistory } from '../api/scans'
 import HistoryRow from '../components/history/HistoryRow'
 import HistorySkeleton from '../components/history/HistorySkeleton'
+import TrendSection from '../components/history/TrendSection'
 import Navbar from '../components/Navbar'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -112,6 +113,8 @@ export default function ScanHistory() {
             <Button icon={ScanSearch} to="/">New scan</Button>
           </Card>
         )}
+
+        {scans !== null && total > 0 && <TrendSection />}
 
         {scans !== null && total > 0 && (
           <Card>

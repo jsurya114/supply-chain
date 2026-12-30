@@ -29,3 +29,8 @@ export function fetchScanHistory(offset = 0) {
 export function deleteScan(scanId) {
   return apiRequest(`/api/scan/${scanId}`, { method: 'DELETE' })
 }
+
+// Up to 100 of your latest scans (the most the server gives at once), for the trend chart. Returns { scans, total }.
+export function fetchScansForTrend() {
+  return apiRequest('/api/scans?limit=100&offset=0')
+}
