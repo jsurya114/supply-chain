@@ -8,7 +8,10 @@ import { RotateCw, ScanSearch, ShieldCheck } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { useScanPolling } from '../api/useScanPolling'
 import Navbar from '../components/Navbar'
+import AlertsSection from '../components/results/AlertsSection'
+import ChecksNotice from '../components/results/ChecksNotice'
 import FixSuggestions from '../components/results/FixSuggestions'
+import MalwareBanner from '../components/results/MalwareBanner'
 import ResultsSkeleton from '../components/results/ResultsSkeleton'
 import RiskOverview from '../components/results/RiskOverview'
 import SummaryCards from '../components/results/SummaryCards'
@@ -17,6 +20,7 @@ import ScanProgress from '../components/scan/ScanProgress'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import { groupPackages, noVulnerabilitiesHeading, safe, signalsWereChecked } from '../utils/alerts'
 import { formatDate } from '../utils/format'
 
 export default function Results() {
@@ -63,12 +67,14 @@ function Problem({ title, message, children }) {
 
 function CompletedScan({ scan }) {
   const hasVulnerabilities = scan.vulnerabilities.length > 0
+  // null for an older scan: its warning-sign checks were never run, so there is nothing to group (and nothing to call clean)
+  const groups = groupPackages(scan.summary, scan.packages)
 
   return (
     <div className="results-page">
       <header className="results-header">
         <div className="results-heading">
-          <h1>{scan.project_name}</h1>
+          <h1>{safe(scan.project_name)}</h1>
           <p className="muted">
             <span className="mono">{scan.source}</span> · scanned {formatDate(scan.completed_at)}
           </p>
@@ -78,25 +84,30 @@ function CompletedScan({ scan }) {
 
       {scan.warning && <Alert tone="notice">{scan.warning}</Alert>}
 
-      <RiskOverview summary={scan.summary} />
-      <SummaryCards summary={scan.summary} fixes={scan.fixes} />
+      {/* A confirmed malware report is the most important thing on the page, so it comes first. */}
+      {groups && <MalwareBanner packages={groups.malware} />}
+
+      <RiskOverview summary={scan.summary} groups={groups} />
+      <SummaryCards summary={scan.summary} fixes={scan.fixes} groups={groups} />
+      {signalsWereChecked(scan.summary) && <ChecksNotice summary={scan.summary} />}
+      <AlertsSection summary={scan.summary} groups={groups} />
 
       {hasVulnerabilities ? (
         <>
           <FixSuggestions fixes={scan.fixes} />
-          <VulnerabilityTable vulnerabilities={scan.vulnerabilities} fixes={scan.fixes} />
+          <VulnerabilityTable vulnerabilities={scan.vulnerabilities} fixes={scan.fixes} packages={scan.packages} />
         </>
       ) : (
         <Card className="empty-state">
           <ShieldCheck size={48} className="empty-state-icon" aria-hidden="true" />
-          <h2>No vulnerabilities found. Nice work.</h2>
+          <h2>{noVulnerabilitiesHeading(scan.summary, groups)}</h2>
           <p className="muted">New problems are reported every day, so scan again from time to time.</p>
         </Card>
       )}
 
       <p className="small muted disclaimer">
-        Scores are risk estimates based on public vulnerability data (OSV.dev and FIRST.org EPSS), not proof that
-        a package is unsafe. Results can differ slightly from <code>npm audit</code>, and very new vulnerabilities
+        Scores are risk estimates based on public vulnerability data (OSV.dev and FIRST.org EPSS) and on package facts
+        from the npm registry, not proof that a package is unsafe or malicious. Results can differ slightly from <code>npm audit</code>, and very new vulnerabilities
         may be missing.
       </p>
     </div>

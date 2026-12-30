@@ -11,7 +11,13 @@ import IconButton from '../ui/IconButton'
 // Score and label for a finished scan; a plain grey tag for one that has no score.
 function Risk({ scan }) {
   if (scan.status === 'completed') {
-    return <Badge level={scan.project_label}>{scan.project_score} · {scan.project_label}</Badge>
+    return (
+      <span className="history-risk">
+        <Badge level={scan.project_label}>{scan.project_score} · {scan.project_label}</Badge>
+        {/* Only scans that ran the malware check can say this; older scans show nothing extra. */}
+        {scan.malware_packages > 0 && <Badge level="Critical">Malware reported</Badge>}
+      </span>
+    )
   }
   return <Badge>{scan.status === 'failed' ? 'Failed' : 'Scanning'}</Badge>
 }

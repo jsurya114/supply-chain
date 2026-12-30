@@ -12,13 +12,15 @@
 .risk-verdict { display: grid; gap: var(--space-1); }
 .risk-overview .ui-gauge-legend { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; } /* two tidy pairs */
 
-/* ---------- Four summary cards ---------- */
+/* ---------- Five summary cards ---------- */
 .summary-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .summary-tile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
 .summary-tile-icon { grid-row: span 2; color: var(--color-accent); }
 .summary-tile-title { font-weight: 600; }
 .summary-tile-value { grid-column: 3; grid-row: 1 / span 2; font-size: var(--text-number); font-weight: 700; font-variant-numeric: tabular-nums; }
 .summary-tile-note { grid-column: 2; font-size: var(--text-small); color: var(--color-muted); }
+.summary-tile-value--text { font-size: var(--text-heading); }
+.summary-tile-extra { grid-column: 2; color: var(--color-text); font-weight: 600; }
 
 /* ---------- Fix suggestion cards ---------- */
 .fix-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -78,7 +80,7 @@
 @media (min-width: 480px) {
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-tile { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; row-gap: var(--space-half); }
-  .summary-tile-icon, .summary-tile-value, .summary-tile-note { grid-column: auto; grid-row: auto; }
+  .summary-tile-icon, .summary-tile-value, .summary-tile-note, .summary-tile-extra { grid-column: auto; grid-row: auto; }
 }
 
 /* ---------- 640px: the verdict sits beside the gauge ---------- */
@@ -108,7 +110,61 @@
   .vuln-details { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
-/* ---------- 1024px: all four summary cards in one row ---------- */
+/* ---------- 1024px: three summary cards per row (the fifth card would be too cramped) ---------- */
 @media (min-width: 1024px) {
-  .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- 1280px: all five summary cards in one row ---------- */
+@media (min-width: 1280px) {
+  .summary-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* ---------- Malware: the loudest thing on the page. A flat red tint with a red border, plus an icon and words. ---------- */
+.malware-banner { display: grid; gap: var(--space-2); padding: var(--space-2); background: var(--color-critical-tint); border: 2px solid var(--color-critical); border-radius: var(--radius); overflow-wrap: anywhere; }
+.malware-banner-heading { display: flex; align-items: center; gap: var(--space-1); }
+.malware-banner-heading svg { flex: none; color: var(--color-critical); }
+.malware-list, .malware-links { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.malware-links { gap: 0; }
+.malware-item { display: grid; gap: var(--space-1); padding: var(--space-2); background: var(--color-card); border: var(--border); border-radius: var(--radius); min-width: 0; }
+.malware-package { font-weight: 700; font-size: var(--text-heading); }
+.malware-link { display: inline-flex; align-items: center; gap: var(--space-half); min-height: var(--tap-size); }
+
+/* ---------- "Not everything could be checked" ---------- */
+.checks-notice { display: grid; gap: var(--space-1); padding: var(--space-2); background: var(--color-medium-tint); border: 1px solid var(--color-medium); border-radius: var(--radius); }
+.checks-notice-heading { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-body); }
+.checks-notice-heading svg { flex: none; color: var(--color-medium); }
+.checks-notice-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.checks-notice-list li { display: grid; gap: var(--space-half); min-width: 0; overflow-wrap: anywhere; }
+.what-this-means { display: grid; gap: var(--space-half); }
+.what-this-means-button { display: inline-flex; align-items: center; gap: var(--space-half); justify-self: start; min-height: var(--tap-size); padding: 0 var(--space-1); background: none; border: 0; color: var(--color-accent); font: inherit; font-size: var(--text-small); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.what-this-means-button:hover { color: var(--color-accent-hover); }
+.what-this-means-note { max-width: 60ch; padding-left: var(--space-1); border-left: 2px solid var(--color-border); }
+
+/* ---------- Alerts ---------- */
+.alerts-sentence { margin-bottom: var(--space-2); font-weight: 600; }
+.alerts-old { display: grid; justify-items: start; gap: var(--space-2); }
+.alerts-old p { display: flex; align-items: flex-start; gap: var(--space-1); }
+.alerts-old-icon { flex: none; margin-top: 3px; color: var(--color-accent); }
+.alert-groups { display: grid; gap: var(--space-3); }
+.alert-group { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; }
+.alert-group-title { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-body); }
+.alert-group--attention .alert-group-title svg { color: var(--color-critical); }
+.alert-group--worth .alert-group-title svg { color: var(--color-medium); }
+.alert-group--info .alert-group-title svg, .alert-group--unchecked .alert-group-title svg { color: var(--color-muted); }
+.alert-list { display: grid; gap: var(--space-1); width: 100%; margin: 0; padding: 0; list-style: none; }
+.alert-item { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-1) var(--space-2) var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.alert-group--attention .alert-item { border-left: 4px solid var(--color-critical); }
+.alert-group--worth .alert-item { border-left: 4px solid var(--color-medium); }
+.alert-toggle { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--tap-size); padding: 0; background: none; border: 0; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.alert-toggle svg { flex: none; color: var(--color-accent); }
+.alert-name { font-weight: 600; min-width: 0; }
+.alert-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.alert-reasons { display: grid; gap: var(--space-half); margin: 0; padding-left: var(--space-3); }
+.alert-details { padding-top: var(--space-1); border-top: var(--border); }
+.breakdown { display: grid; gap: var(--space-2); min-width: 0; }
+.breakdown section { display: grid; gap: var(--space-1); }
+.breakdown h3 { font-size: var(--text-small); color: var(--color-muted); }
+.breakdown-list, .breakdown-flags { display: grid; gap: var(--space-half); margin: 0; padding: 0; list-style: none; }
+.breakdown-list li { display: flex; justify-content: space-between; gap: var(--space-2); }
+.breakdown-flags { padding-left: var(--space-2); list-style: disc; }
