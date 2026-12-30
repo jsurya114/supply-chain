@@ -35,7 +35,7 @@ The recorder checks that replaying the recording gives exactly the same result a
 | Case | Package | Result | Package score | Project score | `npm audit` (30 Dec 2026) |
 |---|---|---|---|---|---|
 | 1. event-stream (2018) | flatmap-stream 0.1.1 | **Detected**: confirmed malware report `MAL-2025-20690` | 100 Critical | 100 Critical | 2 critical (event-stream, flatmap-stream) |
-| 1. event-stream (2018) | event-stream 3.3.6 | **Partly detected**: through the GHSA advisory only. **The publisher-change signal missed** (the registry no longer holds this version) | 59 Medium | | |
+| 1. event-stream (2018) | event-stream 3.3.6 | **Partly detected**: through the GHSA advisory only. **The publisher-change signal missed** (the registry no longer holds this version) | 59 Medium | | critical (direct), through the "Critical severity vulnerability that affects event-stream and flatmap-stream" advisory (same run as the row above) |
 | 2. ua-parser-js (2021) | 0.7.29 | **Partly detected** as an ordinary vulnerability. No `MAL-` report in OSV, so **not** shown as confirmed malware. Install script **not checked** | 53 Medium | 63 High | 1 high |
 | 2. ua-parser-js (2021) | 0.8.0 | same | 54 Medium | 64 High | 1 high |
 | 2. ua-parser-js (2021) | 1.0.0 | same | 54 Medium | 64 High | 1 high |
