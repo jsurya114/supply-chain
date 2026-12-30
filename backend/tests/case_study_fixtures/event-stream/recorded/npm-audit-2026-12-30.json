@@ -1,0 +1,108 @@
+{
+ "command": "npm audit --json",
+ "npm_version": "10.9.8",
+ "ran_on": "2026-12-30",
+ "ran_at_utc": "2026-12-30T08:46:34+00:00",
+ "exit_code": 1,
+ "stderr": "",
+ "output": {
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+   "event-stream": {
+    "name": "event-stream",
+    "severity": "critical",
+    "isDirect": true,
+    "via": [
+     {
+      "source": 1088554,
+      "name": "event-stream",
+      "dependency": "event-stream",
+      "title": "Critical severity vulnerability that affects event-stream and flatmap-stream",
+      "url": "https://github.com/advisories/GHSA-mh6f-8j2x-4483",
+      "severity": "critical",
+      "cwe": [
+       "CWE-506"
+      ],
+      "cvss": {
+       "score": 9.8,
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+      },
+      "range": "=3.3.6"
+     },
+     "flatmap-stream"
+    ],
+    "effects": [],
+    "range": "",
+    "nodes": [
+     "node_modules/event-stream"
+    ],
+    "fixAvailable": false
+   },
+   "flatmap-stream": {
+    "name": "flatmap-stream",
+    "severity": "critical",
+    "isDirect": false,
+    "via": [
+     {
+      "source": 1087060,
+      "name": "flatmap-stream",
+      "dependency": "flatmap-stream",
+      "title": "Malicious Package in flatmap-stream",
+      "url": "https://github.com/advisories/GHSA-9x64-5r7x-2q53",
+      "severity": "critical",
+      "cwe": [
+       "CWE-506"
+      ],
+      "cvss": {
+       "score": 9.8,
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+      },
+      "range": "=0.1.1"
+     },
+     {
+      "source": 1088396,
+      "name": "flatmap-stream",
+      "dependency": "flatmap-stream",
+      "title": "Critical severity vulnerability that affects event-stream and flatmap-stream",
+      "url": "https://github.com/advisories/GHSA-mh6f-8j2x-4483",
+      "severity": "critical",
+      "cwe": [
+       "CWE-506"
+      ],
+      "cvss": {
+       "score": 9.8,
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+      },
+      "range": ">=0"
+     }
+    ],
+    "effects": [
+     "event-stream"
+    ],
+    "range": "*",
+    "nodes": [
+     "node_modules/flatmap-stream"
+    ],
+    "fixAvailable": false
+   }
+  },
+  "metadata": {
+   "vulnerabilities": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 2,
+    "total": 2
+   },
+   "dependencies": {
+    "prod": 10,
+    "dev": 0,
+    "optional": 0,
+    "peer": 0,
+    "peerOptional": 0,
+    "total": 9
+   }
+  }
+ }
+}

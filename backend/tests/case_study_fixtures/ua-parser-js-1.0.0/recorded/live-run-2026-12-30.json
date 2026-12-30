@@ -1,0 +1,50 @@
+{
+ "kind": "LIVE: real OSV, npm registry and EPSS on this day",
+ "ran_on": "2026-12-30",
+ "result": {
+  "status": "completed",
+  "error": null,
+  "warning": null,
+  "project_score": 64,
+  "project_label": "High",
+  "summary": {
+   "project_score": 64,
+   "project_label": "High",
+   "total_packages": 1,
+   "vulnerable_packages": 1,
+   "critical_issues": 0,
+   "signals_checked": true,
+   "malware_packages": 0,
+   "incomplete_packages": 1,
+   "unchecked_count": 0,
+   "skipped_for_time_count": 0,
+   "unavailable_count": 0,
+   "partial_count": 1
+  },
+  "packages": {
+   "ua-parser-js@1.0.0": {
+    "score": 54,
+    "label": "Medium",
+    "is_direct": true,
+    "vulnerabilities": [
+     "GHSA-fhg7-m89q-25r3",
+     "GHSA-pjwm-rvh2-c87w",
+     "GHSA-xmcr-vgrj-vxj8"
+    ],
+    "highest_cvss": 8.8,
+    "highest_epss": 0.01843,
+    "malware_ids": [],
+    "flags": [],
+    "incomplete": true,
+    "incomplete_reasons": [
+     "Only part of the registry facts could be read, so some health and install-script checks were skipped."
+    ],
+    "registry_status": "partial",
+    "malware_checked": true,
+    "introduced_via": [
+     "ua-parser-js@1.0.0"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,77 @@
+{
+ "command": "npm audit --json",
+ "npm_version": "10.9.8",
+ "ran_on": "2026-12-30",
+ "ran_at_utc": "2026-12-30T08:46:38+00:00",
+ "exit_code": 1,
+ "stderr": "",
+ "output": {
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+   "ua-parser-js": {
+    "name": "ua-parser-js",
+    "severity": "high",
+    "isDirect": true,
+    "via": [
+     {
+      "source": 1123481,
+      "name": "ua-parser-js",
+      "dependency": "ua-parser-js",
+      "title": "Embedded malware in ua-parser-js",
+      "url": "https://github.com/advisories/GHSA-pjwm-rvh2-c87w",
+      "severity": "high",
+      "cwe": [
+       "CWE-506",
+       "CWE-912"
+      ],
+      "cvss": {
+       "score": 8.8,
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+      },
+      "range": "=0.7.29"
+     },
+     {
+      "source": 1255079,
+      "name": "ua-parser-js",
+      "dependency": "ua-parser-js",
+      "title": "UAParser.js: Polynomial ReDoS (Regular-Expression Denial-of-Service) in Naver and Archos detection",
+      "url": "https://github.com/advisories/GHSA-xmcr-vgrj-vxj8",
+      "severity": "moderate",
+      "cwe": [
+       "CWE-1333"
+      ],
+      "cvss": {
+       "score": 5.3,
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+      },
+      "range": ">=0.1.0 <=0.7.41"
+     }
+    ],
+    "effects": [],
+    "range": "<=0.7.41",
+    "nodes": [
+     "node_modules/ua-parser-js"
+    ],
+    "fixAvailable": false
+   }
+  },
+  "metadata": {
+   "vulnerabilities": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 1,
+    "critical": 0,
+    "total": 1
+   },
+   "dependencies": {
+    "prod": 2,
+    "dev": 0,
+    "optional": 0,
+    "peer": 0,
+    "peerOptional": 0,
+    "total": 1
+   }
+  }
+ }
+}

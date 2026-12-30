@@ -1,0 +1,21 @@
+{
+  "_label": "SIMULATION. A made-up package record that imitates the SHAPE of the XZ Utils takeover (2021 to 2024: a new co-maintainer slowly gained trust and then published the release). It is NOT real registry data, NOT XZ Utils (which is a C library, not on npm), and NOT evidence that Chain Inspector would have detected the real attack.",
+  "name": "xz-style-demo-package",
+  "version": "5.6.0",
+  "fetched_at": "2024-03-29T00:00:00+00:00",
+  "first_published": "2009-01-01T00:00:00+00:00",
+  "last_release": "2024-02-24T00:00:00+00:00",
+  "release_count": 40,
+  "maintainers": [
+    "longtime-maintainer",
+    "new-co-maintainer"
+  ],
+  "publisher": "new-co-maintainer",
+  "previous_publisher": "longtime-maintainer",
+  "weekly_downloads": 3000000,
+  "install_scripts": {},
+  "repository_url": "https://example.invalid/xz-style-demo-package",
+  "has_provenance": false,
+  "install_scripts_truncated": false,
+  "partial": false
+}

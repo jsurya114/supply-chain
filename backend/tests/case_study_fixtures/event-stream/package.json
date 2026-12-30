@@ -1,0 +1,12 @@
+{
+  "name": "case-study-event-stream-DO-NOT-INSTALL",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Case-study fixture for Chain Inspector. DO NOT INSTALL. Text only.",
+  "scripts": {
+    "preinstall": "echo DO NOT INSTALL: this folder is a case-study fixture that names malicious packages. && exit 1"
+  },
+  "dependencies": {
+    "event-stream": "3.3.6"
+  }
+}
