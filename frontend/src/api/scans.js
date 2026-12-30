@@ -1,4 +1,5 @@
 // scans.js: start a scan, read its result, and manage your scan history.
+import { safeReportFileName } from '../utils/reportFile'
 import { apiRequest } from './client'
 
 // Upload package.json or package-lock.json. Returns { scan_id, status }.
@@ -33,4 +34,10 @@ export function deleteScan(scanId) {
 // Up to 100 of your latest scans (the most the server gives at once), for the trend chart. Returns { scans, total }.
 export function fetchScansForTrend() {
   return apiRequest('/api/scans?limit=100&offset=0')
+}
+
+// The finished scan as a PDF. Returns { blob, fileName }. Throws an ApiError with a plain message if the server refuses.
+export async function downloadScanReport(scanId) {
+  const { blob, contentDisposition } = await apiRequest(`/api/scan/${scanId}/report.pdf`, { asFile: true })
+  return { blob, fileName: safeReportFileName(contentDisposition, scanId) }
 }

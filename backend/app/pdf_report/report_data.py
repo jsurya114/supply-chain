@@ -15,6 +15,7 @@ from app.config import (
     PDF_MAX_ALERTS_PER_GROUP,
     PDF_MAX_DESCRIPTION_CHARACTERS,
     PDF_MAX_FIXES,
+    PDF_MAX_MALWARE,
     PDF_MAX_ROUTES,
     PDF_MAX_VULNERABILITIES,
 )
@@ -89,6 +90,8 @@ class Report:
     verdict: list[str]
     counts: list[tuple[str, str]]
     malware: list[Item]
+    malware_total: int
+    malware_hidden: int
     notes: list[str]                      # older-scan note and similar: printed when present
     checks: list[str]                     # "About the checks": ALWAYS present, even with zero findings
     check_counts: list[Item]
@@ -225,11 +228,16 @@ def check_counts(summary: dict[str, Any]) -> list[Item]:
 
 
 # ---------------------------------------------------------------- the sections
-def malware_items(packages: list[dict[str, Any]]) -> list[Item]:
+def malware_items(packages: list[dict[str, Any]]) -> tuple[list[Item], int]:
+    """The malware findings (at most PDF_MAX_MALWARE) and how many there are in total."""
     items = []
+    total = 0
     for package in packages:
         finding = package.get("malicious")
         if not finding:
+            continue
+        total += 1
+        if len(items) >= PDF_MAX_MALWARE:
             continue
         lines = [f"Report ids: {', '.join(str(one) for one in finding.get('ids') or [])}"]
         if finding.get("summary"):
@@ -238,7 +246,7 @@ def malware_items(packages: list[dict[str, Any]]) -> list[Item]:
             lines.append(str(finding["message"]))
         lines += [f"Not fully checked: {reason}" for reason in package.get("incomplete_reasons") or []]
         items.append(Item(f"{package['name']}@{package['version']}: reported as malicious", lines))
-    return items
+    return items, total
 
 
 def package_item(package: dict[str, Any]) -> Item:
@@ -406,6 +414,7 @@ def build_report(scan: dict[str, Any]) -> Report:
     vulnerabilities = scan.get("vulnerabilities") or []
     fixes = scan.get("fixes") or []
     routes, routes_hidden = route_items(packages)
+    malware, malware_total = malware_items(packages) if groups is not None else ([], 0)
     notes = [OLDER_SCAN_NOTE] if groups is None else []
     if scan.get("warning"):
         notes.append(str(scan["warning"]))
@@ -418,7 +427,9 @@ def build_report(scan: dict[str, Any]) -> Report:
         score_text=f"{summary['project_score']} ({summary['project_label']})",
         verdict=verdict_lines(summary, groups),
         counts=count_rows(summary, groups, fixes),
-        malware=malware_items(packages) if groups is not None else [],
+        malware=malware,
+        malware_total=malware_total,
+        malware_hidden=malware_total - len(malware),
         notes=notes,
         checks=checks_section(summary, groups),
         check_counts=check_counts(summary),

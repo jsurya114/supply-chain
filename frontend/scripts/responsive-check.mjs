@@ -417,6 +417,13 @@ async function mockCompare(page, { previous = previousShop(), history = COMPARE_
 }
 const openCompare = async (page) => { await page.getByRole('button', { name: /compare with previous scan/i }).click(); await page.getByRole('heading', { name: /compared with the scan of/i }).waitFor() }
 
+
+// ---------------------------------------------------------------- PDF download (Step 12)
+const FAKE_PDF = { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="report-shop-9401.pdf"' }, body: Buffer.from('%PDF-1.4\n% a made-up file for the audit\n%%EOF') }
+const PDF_ERROR = { status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'This scan has not finished, so there is no report yet.' }) }
+const mockPdf = (page, answer) => page.route('**/api/scan/*/report.pdf', (route) => route.fulfill(answer))
+const clickDownload = (page) => page.getByRole('button', { name: /download pdf report/i }).first().click()
+
 // The chart draws its line over about a second and a half; wait so the photo shows the finished chart.
 const settleChart = (page) => page.waitForTimeout(2000)
 
@@ -560,6 +567,19 @@ const PAGES = [
     beforeGoto: (page) => mockHistory(page, TRICKY_HISTORY, 45), // 45 in total, so "Show more" appears
   },
 
+
+
+  // ---- PDF download (Step 12)
+  {
+    name: 'results-pdf-error', path: '/scan/9401', needsLogin: true,
+    beforeGoto: async (page) => { await mockCompare(page); await mockPdf(page, PDF_ERROR) },
+    prepare: async (page) => { await clickDownload(page); await page.getByRole('alert').filter({ hasText: /could not be made/i }).waitFor() },
+  },
+  {
+    name: 'history-pdf-error', path: '/history', needsLogin: true,
+    beforeGoto: async (page) => { await mockHistory(page, TREND_ONE); await mockPdf(page, PDF_ERROR) },
+    prepare: async (page) => { await clickDownload(page); await page.getByRole('alert').filter({ hasText: /could not be made/i }).waitFor() },
+  },
 
   // ---- Compare with previous scan (Step 11)
   { name: 'results-compare-closed', path: '/scan/9401', needsLogin: true, beforeGoto: (page) => mockCompare(page) },
@@ -943,6 +963,53 @@ async function checkTrendAndCompareByKeyboard(context) {
   return problems
 }
 
+
+// Step 12 by keyboard: Tab to the download button, Enter downloads, a slow answer shows the busy state, an error is readable.
+async function checkDownloadByKeyboard(context) {
+  const page = await context.newPage()
+  const problems = []
+  const onDownloadButton = () => document.activeElement !== document.body && /download pdf report|preparing the pdf/i.test(document.activeElement.textContent)
+  try {
+    await mockCompare(page)
+    await mockPdf(page, FAKE_PDF)
+    await page.goto(`${APP_URL}/scan/9401`)
+    await page.getByRole('button', { name: /download pdf report/i }).waitFor()
+    for (let press = 0; press < 40 && !(await page.evaluate(onDownloadButton)); press++) await page.keyboard.press('Tab')
+    if (!(await page.evaluate(onDownloadButton))) throw new Error('Tab never reached the download button')
+    const downloading = page.waitForEvent('download', { timeout: 8000 })
+    await page.keyboard.press('Enter')
+    const file = await downloading
+    if (file.suggestedFilename() !== 'report-shop-9401.pdf') problems.push(`the saved file is called ${file.suggestedFilename()}`)
+    await page.waitForTimeout(400)
+    if (!(await page.evaluate(onDownloadButton))) problems.push('after the download the keyboard is no longer on the button')
+
+    // a slow answer: the button says it is busy, and a second Enter does not start a second download
+    let requests = 0
+    await page.unroute('**/api/scan/*/report.pdf')
+    await page.route('**/api/scan/*/report.pdf', async (route) => { requests += 1; await new Promise((resolve) => setTimeout(resolve, 1200)); await route.fulfill(FAKE_PDF) })
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(300)
+    const busy = await page.getByRole('button', { name: /preparing the pdf/i }).first().getAttribute('aria-busy')
+    if (busy !== 'true') problems.push('the button does not show that it is busy')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(1600)
+    if (requests !== 1) problems.push(`${requests} downloads were started (should be 1)`)
+
+    // an error: a readable message, and the button works again
+    await page.unroute('**/api/scan/*/report.pdf')
+    await mockPdf(page, PDF_ERROR)
+    await page.getByRole('button', { name: /download pdf report/i }).first().focus()
+    await page.keyboard.press('Space')
+    await page.getByRole('alert').filter({ hasText: /could not be made.*not finished/i }).waitFor({ timeout: 5000 })
+    if (!(await page.getByRole('button', { name: /download pdf report/i }).first().isEnabled())) problems.push('the button stays disabled after an error')
+  } catch (error) {
+    problems.push(`${error.message.split('\n')[0]} (script line ${(error.stack.match(/responsive-check\.mjs:(\d+)/) ?? [])[1]})`)
+  } finally {
+    await page.close()
+  }
+  return problems
+}
+
 // ---------------------------------------------------------------- helpers
 
 async function logIn(page) {
@@ -1061,6 +1128,9 @@ async function main() {
       const trendProblems = await checkTrendAndCompareByKeyboard(member)
       results.push({ page: 'trend-compare-whole-job', screen: viewport.label, problems: trendProblems })
       console.log(`${trendProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  trend-compare-whole-job`)
+      const downloadProblems = await checkDownloadByKeyboard(member)
+      results.push({ page: 'download-whole-job', screen: viewport.label, problems: downloadProblems })
+      console.log(`${downloadProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  download-whole-job`)
     }
     await stranger.close()
     await member.close()

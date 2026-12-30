@@ -17,7 +17,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as pdf_canvas
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.config import PDF_MAX_FILE_BYTES
+from app.config import PDF_MAX_FILE_BYTES, PDF_MAX_PAGES
 from app.pdf_report.report_data import Group, Item, Report
 from app.pdf_report.text_safety import TextCleaner
 
@@ -52,6 +52,8 @@ class NumberedCanvas(pdf_canvas.Canvas):
         self._saved_pages: list[dict] = []
 
     def showPage(self) -> None:  # noqa: N802 (ReportLab's name)
+        if len(self._saved_pages) >= PDF_MAX_PAGES:
+            raise ValueError("The report would be too long to create.")  # stops a huge report while it is being laid out
         self._saved_pages.append(dict(self.__dict__))
         self._startPage()
 
@@ -129,11 +131,12 @@ class Writer:
             self.story.append(self.boxed([self.para("Note", "h3"), self.para(note)]))
 
         if report.malware:
-            self.heading(f"Malware reports ({len(report.malware)})")
+            self.heading(f"Malware reports ({report.malware_total})")
             self.story.append(self.boxed([self.para("These packages are reported as malicious code, which is more serious than a vulnerability.", "body", bold=True)]))
             self.story.append(Spacer(1, 4))
             for item in report.malware:
                 self.story.append(self.item(item))
+            self.hidden_line(report.malware_hidden, "malware reports")
 
         self.heading("Project risk score")
         self.story.append(self.para(report.score_text, "title"))

@@ -47,7 +47,7 @@ function readErrorMessage(body) {
  * Send ONE request and return the parsed JSON. No refreshing and no retrying here.
  * credentials: 'include' makes the browser send and store the httpOnly cookie.
  */
-async function sendRequest(path, { method = 'GET', json, formData, token } = {}) {
+async function sendRequest(path, { method = 'GET', json, formData, token, asFile = false } = {}) {
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
   if (json !== undefined) headers['Content-Type'] = 'application/json'
@@ -62,6 +62,11 @@ async function sendRequest(path, { method = 'GET', json, formData, token } = {})
     })
   } catch {
     throw new ApiError('Cannot reach the server. Please check that the backend is running.', 0)
+  }
+
+  if (asFile && response.ok) {
+    // A downloaded file (the PDF report): the bytes and the name the server suggests.
+    return { blob: await response.blob(), contentDisposition: response.headers.get('Content-Disposition') }
   }
 
   let body = null

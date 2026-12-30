@@ -208,3 +208,43 @@ def test_a_scan_that_has_not_finished_has_no_report_yet(client: TestClient) -> N
         connection.close()
     response = client.get(f"/api/scan/{scan_id}/report.pdf", headers=headers)
     assert response.status_code == 409 and "not finished" in response.json()["detail"]
+
+
+def test_a_huge_number_of_malware_findings_is_limited_and_says_how_many_are_not_shown() -> None:
+    flagged = [package(f"bad-{index}", malicious={"ids": [f"MAL-{index}"], "summary": "bad", "urls": [], "message": "Remove it."}) for index in range(300)]
+    text = pdf_text(readable_pdf(scan(packages=flagged, summary=summary(total_packages=300, malware_packages=300, project_score=100, project_label="Critical"))))
+    assert "Malware reports (300)" in text and "200 more malware reports not shown" in text
+
+
+def test_a_report_that_would_run_past_the_page_limit_is_refused_while_it_is_laid_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.pdf_report import pdf_writer
+
+    monkeypatch.setattr(pdf_writer, "PDF_MAX_PAGES", 2)
+    with pytest.raises(ValueError):
+        render_pdf(build_report(big_scan(200)))
+
+
+def test_the_endpoint_answers_413_for_a_report_that_is_too_large(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.pdf_report import pdf_writer
+
+    monkeypatch.setattr(pdf_writer, "PDF_MAX_PAGES", 1)
+    monkeypatch.setattr(pdf_writer, "PDF_MAX_FILE_BYTES", 10)
+    headers = register_and_get_headers(client)
+    scan_id = upload_scan(client, headers)
+    assert client.get(f"/api/scan/{scan_id}/report.pdf", headers=headers).status_code == 413
+
+
+def test_too_many_reports_at_once_are_told_to_try_again(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from app import scan_routes
+
+    monkeypatch.setattr(scan_routes, "report_slots", threading.BoundedSemaphore(1))
+    headers = register_and_get_headers(client)
+    scan_id = upload_scan(client, headers)
+    scan_routes.report_slots.acquire()  # someone else is making a report right now
+    busy = client.get(f"/api/scan/{scan_id}/report.pdf", headers=headers)
+    assert busy.status_code == 503 and busy.headers["retry-after"] == "5"
+    scan_routes.report_slots.release()
+    assert client.get(f"/api/scan/{scan_id}/report.pdf", headers=headers).status_code == 200  # and the slot is given back after use
+    assert client.get(f"/api/scan/{scan_id}/report.pdf", headers=headers).status_code == 200

@@ -9,6 +9,7 @@ import { useParams } from 'react-router-dom'
 import { useScanPolling } from '../api/useScanPolling'
 import Navbar from '../components/Navbar'
 import AlertsSection from '../components/results/AlertsSection'
+import DownloadReportButton from '../components/results/DownloadReportButton'
 import CompareSection from '../components/results/CompareSection'
 import ChecksNotice from '../components/results/ChecksNotice'
 import FixSuggestions from '../components/results/FixSuggestions'
@@ -81,7 +82,10 @@ function CompletedScan({ scan }) {
             <span className="mono">{scan.source}</span> · scanned {formatDate(scan.completed_at)}
           </p>
         </div>
-        <Button variant="secondary" icon={ScanSearch} to="/">New scan</Button>
+        <div className="results-actions">
+          <DownloadReportButton scanId={scan.id} />
+          <Button variant="secondary" icon={ScanSearch} to="/">New scan</Button>
+        </div>
       </header>
 
       {scan.warning && <Alert tone="notice">{scan.warning}</Alert>}

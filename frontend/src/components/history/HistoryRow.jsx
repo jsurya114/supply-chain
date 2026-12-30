@@ -1,8 +1,10 @@
 // HistoryRow.jsx: one past scan. A table row on wide screens, a card on phones (see history.css).
 // Deleting takes two steps: the bin button asks "Delete this scan?", and only "Delete" does it.
-import { FileUp, GitBranch, Trash2 } from 'lucide-react'
+import { FileDown, FileUp, GitBranch, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { downloadScanReport } from '../../api/scans'
 import { formatDate } from '../../utils/format'
+import { saveBlob } from '../../utils/saveFile'
 import Alert from '../ui/Alert'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
@@ -26,6 +28,7 @@ export default function HistoryRow({ scan, columnCount, onDelete }) {
   const [isConfirming, setIsConfirming] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  const [pdfState, setPdfState] = useState({ isLoading: false, error: '' })
   const binRef = useRef(null)
   const cancelRef = useRef(null)
   const wasConfirming = useRef(false)
@@ -50,6 +53,18 @@ export default function HistoryRow({ scan, columnCount, onDelete }) {
     } catch (error) {
       setErrorMessage(error.message)
       setIsDeleting(false)
+    }
+  }
+
+  async function downloadPdf() {
+    if (pdfState.isLoading) return
+    setPdfState({ isLoading: true, error: '' })
+    try {
+      const { blob, fileName } = await downloadScanReport(scan.id)
+      saveBlob(blob, fileName)
+      setPdfState({ isLoading: false, error: '' })
+    } catch (error) {
+      setPdfState({ isLoading: false, error: `The PDF report could not be made. ${error.message}` })
     }
   }
 
@@ -78,6 +93,14 @@ export default function HistoryRow({ scan, columnCount, onDelete }) {
             <Button variant="secondary" to={`/scan/${scan.id}`} className="history-view" aria-label={`View ${description}`}>
               View
             </Button>
+            {scan.status === 'completed' && (
+              <IconButton
+                icon={FileDown}
+                label={pdfState.isLoading ? `Preparing the PDF report for ${description}` : `Download PDF report for ${description}`}
+                aria-busy={pdfState.isLoading || undefined}
+                onClick={downloadPdf}
+              />
+            )}
             <IconButton
               ref={binRef}
               icon={Trash2}
@@ -88,6 +111,11 @@ export default function HistoryRow({ scan, columnCount, onDelete }) {
           </div>
         </td>
       </tr>
+      {pdfState.error && (
+        <tr role="row" className="history-confirm-row">
+          <td role="cell" colSpan={columnCount}><Alert tone="error">{pdfState.error}</Alert></td>
+        </tr>
+      )}
       {isConfirming && (
         <tr role="row" className="history-confirm-row">
           <td role="cell" colSpan={columnCount}>

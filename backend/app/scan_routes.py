@@ -9,6 +9,7 @@
 # dashboard polls the GET endpoint.
 # Every route needs a login token, and a user can only see their own scans.
 import sqlite3
+import threading
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
@@ -19,6 +20,7 @@ from app.config import (
     HISTORY_DEFAULT_LIMIT,
     HISTORY_MAX_LIMIT,
     HISTORY_MAX_OFFSET,
+    PDF_MAX_CONCURRENT_REPORTS,
     MAX_UPLOAD_BYTES,
     STATUS_QUEUED,
 )
@@ -32,6 +34,9 @@ from app.pdf_report.report_data import build_report, report_file_name
 from app.scan_runner import run_scan
 
 router = APIRouter(prefix="/api")
+
+# Making a PDF takes CPU. Only a few at the same moment; a request beyond that is told to try again in a moment.
+report_slots = threading.BoundedSemaphore(PDF_MAX_CONCURRENT_REPORTS)
 
 
 class GithubScanRequest(BaseModel):
@@ -113,13 +118,16 @@ def download_scan_report(
     scan = scan_repository.get_scan_owned_by(connection, scan_id, user.id)
     if scan is None:
         raise HTTPException(status_code=404, detail="Scan not found.")
+    if scan["status"] != "completed":
+        raise HTTPException(status_code=409, detail="This scan has not finished, so there is no report yet.")
+    if not report_slots.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="Several reports are being made right now. Please try again in a moment.", headers={"Retry-After": "5"})
     try:
-        report = build_report(scan)
-        pdf_bytes = render_pdf(report)
+        pdf_bytes = render_pdf(build_report(scan))
     except ValueError as error:
-        if scan["status"] != "completed":
-            raise HTTPException(status_code=409, detail="This scan has not finished, so there is no report yet.") from error
         raise HTTPException(status_code=413, detail="This report is too large to create.") from error
+    finally:
+        report_slots.release()
     file_name = report_file_name(scan.get("project_name"), scan_id)  # letters, digits and dashes only, so the header is safe
     return Response(
         content=pdf_bytes,
