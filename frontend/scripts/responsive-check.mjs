@@ -164,7 +164,7 @@ function cleanScan() {
 const HTML_BAIT = '<img src=x onerror="window.__pwned=true"><script>window.__pwned=true</script>'
 const HOSTILE = `evil${HTML_BAIT}\u202Eexe.txt\u200B\u200Bname`
 function hostileScan() {
-  const hostile = (name, changes) => ({ ...samplePackage('left-pad'), key: `${name}@1.0.0`, name, version: '1.0.0', registry_status: 'complete', incomplete: false, incomplete_reasons: [], ...changes })
+  const hostile = (name, changes) => ({ ...samplePackage('left-pad'), key: `${name}@1.0.0`, name, version: '1.0.0', registry_status: 'complete', incomplete: false, incomplete_reasons: [], introduced_via: [`${name}@1.0.0`], ...changes })
   return {
     project_name: `${HTML_BAIT}\u202Eproject`,
     packages: [
@@ -174,7 +174,7 @@ function hostileScan() {
         flags: [flag('install_script_dangerous', 'behaviour', 1, `${HTML_BAIT} downloads and runs a file. ${'y'.repeat(300)}`)],
         score_parts: [{ label: `${HTML_BAIT} part`, points: 100, detail: '\u202Edetail' }],
       }),
-      hostile(`${LONG_NAME}-publisher`, { score: 5, label: 'Low', flags: [flag('health_publisher_changed', 'health', 0.35, `Published by ${HTML_BAIT}; the previous version was published by \u202Eevil. Maintainers sometimes hand over a package, so check this is expected.`)] }),
+      hostile(`${LONG_NAME}-publisher`, { score: 5, label: 'Low', is_direct: false, introduced_via: [`${HOSTILE}@1.0.0`, `${LONG_NAME}-publisher@1.0.0`], flags: [flag('health_publisher_changed', 'health', 0.35, `Published by ${HTML_BAIT}; the previous version was published by \u202Eevil. Maintainers sometimes hand over a package, so check this is expected.`)] }),
       hostile('worth\u200Bone', { score: 12, label: 'Low', flags: [flag('health_low_downloads', 'health', 0.2, 'Only 3 downloads a week.'), flag('health_publisher_changed', 'health', 0.35, 'Published by a; the previous version was published by b.')] }),
     ],
     vulnerabilities: [], fixes: [],
@@ -199,6 +199,122 @@ function allGroupsScan() {
     vulnerabilities: [], fixes: [], project_name: 'all-groups-demo',
     summary: checkedSummary({ project_score: 20, project_label: 'Low', total_packages: 17, incomplete_packages: 12, unavailable_count: 12 }),
   }
+}
+
+
+// ---------------------------------------------------------------- route graph states (Step 10)
+const routePackage = (chain, changes = {}) => {
+  const key = chain[chain.length - 1]
+  const at = key.lastIndexOf('@')
+  return {
+    key, name: key.slice(0, at), version: key.slice(at + 1), is_direct: chain.length === 1, introduced_via: chain, score: 30, label: 'Medium',
+    highest_cvss: 7.5, highest_epss: 0.1, vulnerability_count: 1, flags: [], malicious: null, incomplete: false, incomplete_reasons: [],
+    score_parts: [], malware_checked: true, registry_status: 'complete', ...changes,
+  }
+}
+
+// One simple vulnerability row for each package that says it is vulnerable, so the page is consistent with its own cards.
+function withVulnerabilities(scan) {
+  const vulnerabilities = scan.packages.filter((p) => p.vulnerability_count > 0).map((p, index) => ({
+    id: `GHSA-demo-${index}`, aliases: [], cve_ids: [`CVE-2026-${1000 + index}`], package_key: p.key, package_name: p.name, package_version: p.version,
+    summary: 'A made-up demo vulnerability', description: 'Made up for the layout check.', cvss_score: p.highest_cvss, cvss_vector: null, cvss_is_estimated: false,
+    severity_label: p.highest_cvss >= 9 ? 'Critical' : p.highest_cvss >= 7 ? 'High' : 'Medium', epss_score: 0.01, fixed_version: null, is_direct: p.is_direct, introduced_via: p.introduced_via,
+  }))
+  return { ...scan, vulnerabilities }
+}
+
+// TWO VERSIONS of one package (debug 2.6.9 under express, debug 4.3.4 under mocha), a shared stretch, and a direct risky one.
+function twoVersionsScan() {
+  return withVulnerabilities({
+    project_name: 'two-versions-demo', fixes: [], vulnerabilities: [],
+    packages: [
+      routePackage(['express@4.17.1'], { score: 20, label: 'Low', vulnerability_count: 0, highest_cvss: null, flags: [flag('health_abandoned', 'health', 0.15, 'No new release for 4 years and only 800 downloads a week.')] }),
+      routePackage(['express@4.17.1', 'qs@6.5.2'], { score: 55, label: 'Medium', highest_cvss: 7.5 }),
+      routePackage(['express@4.17.1', 'debug@2.6.9'], { score: 45, label: 'Medium', highest_cvss: 5.3 }),
+      routePackage(['mocha@10.0.0', 'workerpool@6.2.1', 'debug@4.3.4'], { score: 40, label: 'Medium', highest_cvss: 5.3 }),
+      routePackage(['mocha@10.0.0', 'minimatch@3.0.4'], { score: 65, label: 'High', highest_cvss: 7.5 }),
+      routePackage(['mocha@10.0.0'], { score: 0, label: 'Low', vulnerability_count: 0, highest_cvss: null, incomplete: true, incomplete_reasons: ['The npm registry could not be reached, so health and install-script checks were not done.'] }),
+      routePackage(['mocha@10.0.0', 'workerpool@6.2.1'], { score: 0, label: 'Low', vulnerability_count: 0, highest_cvss: null }),
+    ],
+    summary: checkedSummary({ project_score: 65, project_label: 'High', total_packages: 7, vulnerable_packages: 4, incomplete_packages: 1, unavailable_count: 1 }),
+  })
+}
+
+// A BIG TREE: 500 packages. 20 direct ones, each with a chain of 6 nested packages, and 360 leaves hanging off those chains
+// (routes up to 8 deep). Every package on a route is a real package in the list, as in a real scan. About 2 in 3 leaves are risky.
+function bigScan() {
+  const packages = []
+  const clean = { score: 0, label: 'Low', vulnerability_count: 0, highest_cvss: null }
+  for (let direct = 0; direct < 20; direct++) {
+    packages.push(routePackage([`direct-${direct}@1.0.0`], clean))
+    for (let level = 1; level <= 6; level++) {
+      packages.push(routePackage([`direct-${direct}@1.0.0`, ...Array.from({ length: level }, (_, step) => `mid-${direct}-${step + 1}@1.0.0`)], clean))
+    }
+  }
+  for (let index = 0; index < 360; index++) {
+    const direct = index % 20
+    const levels = index % 7 // 0 to 6 nested packages on the way
+    const chain = [`direct-${direct}@1.0.0`, ...Array.from({ length: levels }, (_, step) => `mid-${direct}-${step + 1}@1.0.0`), `leaf-${index}@1.0.0`]
+    const risky = index % 3 !== 0
+    const score = (index * 7) % 100
+    packages.push(routePackage(chain, {
+      score, label: ['Low', 'Medium', 'High', 'Critical'][Math.min(3, Math.floor(score / 30))],
+      vulnerability_count: risky ? 1 : 0, highest_cvss: risky ? 5 + (index % 5) : null,
+    }))
+  }
+  return withVulnerabilities({
+    project_name: 'big-tree-demo', fixes: [], vulnerabilities: [], packages,
+    summary: checkedSummary({ project_score: 80, project_label: 'Critical', total_packages: packages.length, vulnerable_packages: packages.filter((p) => p.vulnerability_count).length }),
+  })
+}
+
+// An OLDER scan with nested packages (no warning-sign data at all).
+function oldNestedScan() {
+  const old = (chain, changes) => ({ ...routePackage(chain, changes), flags: null, malicious: null, incomplete: null, incomplete_reasons: null, score_parts: null, malware_checked: null, registry_status: null })
+  return {
+    project_name: 'old-nested-scan', fixes: [], vulnerabilities: [],
+    packages: [old(['express@4.17.1']), old(['express@4.17.1', 'qs@6.5.2'], { score: 55 }), old(['express@4.17.1', 'body-parser@1.19.0', 'qs@6.7.0'], { score: 50 }), old(['lodash@4.17.15'], { score: 57 })],
+    summary: { project_score: 57, project_label: 'Medium', total_packages: 4, vulnerable_packages: 4, critical_issues: 0, signals_checked: false,
+      malware_packages: null, incomplete_packages: null, unchecked_count: null, skipped_for_time_count: null, unavailable_count: null, partial_count: null },
+  }
+}
+
+// Long tasks (the page freezing) are recorded from the very start of the page.
+const recordLongTasks = (page) => page.addInitScript(() => {
+  window.__longTasks = []
+  new PerformanceObserver((list) => list.getEntries().forEach((entry) => window.__longTasks.push(entry.duration))).observe({ type: 'longtask', buffered: true })
+})
+
+const SLOWEST_OK_MS = 200 // nothing may block the page longer than this
+// On the 500-package tree: no long freeze while loading, and selecting a route or "Show more" answers within the limit.
+async function verifyRoutePerformance(page) {
+  const problems = []
+  await page.waitForTimeout(300)
+  const loadFreeze = Math.max(0, ...(await page.evaluate(() => window.__longTasks)))
+  if (loadFreeze > SLOWEST_OK_MS) problems.push(`the page froze for ${Math.round(loadFreeze)}ms while loading`)
+
+  const timeAction = (selector, index) => page.evaluate(async ({ selector, index }) => {
+    const element = document.querySelectorAll(selector)[index]
+    const started = performance.now()
+    element.click()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return performance.now() - started
+  }, { selector, index })
+
+  const rowCount = await page.locator('.route-row').count()
+  const select = await timeAction('.route-row', Math.min(3, rowCount - 1))
+  if (select > SLOWEST_OK_MS) problems.push(`selecting a route took ${Math.round(select)}ms`)
+  let slowestMore = 0
+  for (let press = 0; press < 5; press++) {
+    if ((await page.getByRole('button', { name: /^show \d+ more$/i }).last().count()) === 0) break
+    const buttons = await page.locator('.route-more button').count()
+    if (buttons === 0) break
+    slowestMore = Math.max(slowestMore, await timeAction('.route-more button', 0))
+  }
+  if (slowestMore > SLOWEST_OK_MS) problems.push(`"Show more" took ${Math.round(slowestMore)}ms`)
+  const nodes = await page.locator('.route-node').count()
+  console.log(`      route tree: ${nodes} nodes drawn; load freeze ${Math.round(loadFreeze)}ms, select ${Math.round(select)}ms, slowest "Show more" ${Math.round(slowestMore)}ms`)
+  return problems
 }
 
 // After the page loaded, make sure hostile text did not become anything live.
@@ -339,6 +455,20 @@ const PAGES = [
   {
     name: 'results-vulnerability-breakdown', path: '/scan/9101', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9101, malwareScan()),
     prepare: async (page) => { await page.locator('.vuln-toggle').first().click() },
+  },
+
+  // ---- Route graph states (Step 10)
+  { name: 'results-routes-two-versions', path: '/scan/9201', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9201, twoVersionsScan()) },
+  {
+    name: 'results-routes-500', path: '/scan/9202', needsLogin: true,
+    beforeGoto: async (page) => { await recordLongTasks(page); await mockFinishedScan(page, 9202, bigScan()) },
+    prepare: async (page) => { await page.locator('.route-row').first().click() },
+    verify: verifyRoutePerformance,
+  },
+  { name: 'results-routes-old-nested', path: '/scan/9203', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9203, oldNestedScan()) },
+  {
+    name: 'results-routes-selected', path: '/scan/9201', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9201, twoVersionsScan()),
+    prepare: async (page) => { await page.getByRole('button', { name: /debug@4\.3\.4/ }).first().click() },
   },
   {
     name: 'results-loading', path: '/scan/9002', needsLogin: true,
@@ -609,6 +739,44 @@ async function checkAlertsByKeyboard(context) {
   return problems
 }
 
+
+// The Routes job without a mouse, on the made-up two-versions scan and the 500-package tree.
+async function checkRoutesByKeyboard(context) {
+  const page = await context.newPage()
+  const problems = []
+  try {
+    await mockFinishedScan(page, 9204, twoVersionsScan())
+    await mockFinishedScan(page, 9205, bigScan())
+    await page.goto(`${APP_URL}/scan/9204`)
+    await page.locator('.route-row').first().waitFor()
+    await tabTo(page, /debug@4\.3\.4/)
+    await page.keyboard.press('Enter')
+    if ((await page.locator('.route-row[aria-pressed="true"]').count()) !== 1) problems.push('Enter did not select the route')
+    const status = await page.locator('.route-section [role=status]').first().textContent()
+    if (!/Route: .*mocha@10\.0\.0.*workerpool@6\.2\.1.*debug@4\.3\.4/.test(status)) problems.push(`the route text is wrong: ${status}`)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Space')
+    if ((await page.locator('.route-row[aria-pressed="true"]').count()) !== 1) problems.push('Space changed the selection by mistake')
+
+    await page.goto(`${APP_URL}/scan/9205`)
+    await page.locator('.route-row').first().waitFor()
+    const before = await page.locator('.route-row').count()
+    await tabTo(page, /^Show 10 more$/)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    const after = await page.locator('.route-row').count()
+    if (after <= before) problems.push('"Show more" did not add rows')
+    const onRow = await page.evaluate(() => document.activeElement.classList.contains('route-row'))
+    if (!onRow) problems.push('after "Show more" the keyboard is not on a route row')
+  } catch (error) {
+    problems.push(error.message.split('\n')[0])
+  } finally {
+    await page.close()
+  }
+  return problems
+}
+
 // ---------------------------------------------------------------- helpers
 
 async function logIn(page) {
@@ -656,7 +824,6 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
       return result
     }
     await page.waitForTimeout(500) // let animations settle before the photo
-    if (pageDef.verify) result.problems.push(...(await pageDef.verify(page)))
 
     if (isKeyboardCheck) {
       result.problems.push(...(await checkTabbing(page)))
@@ -676,6 +843,14 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
     }
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${pageDef.name}-${viewport.label}.png`), fullPage: true })
+    if (pageDef.verify) {
+      // The page's own checks (they may click around), then the layout is looked at once more in its new state.
+      result.problems.push(...(await pageDef.verify(page)))
+      const again = await page.evaluate(inspectLayout, { minTapSize: MIN_TAP_SIZE, minMobileFont: MIN_MOBILE_FONT, touchMaxWidth: TOUCH_MAX_WIDTH, mobileMaxWidth: MOBILE_MAX_WIDTH })
+      if (again.pageOverflowPx > 0) result.problems.push(`PAGE SCROLLS SIDEWAYS by ${again.pageOverflowPx}px (after the page's own clicks)`)
+      again.tooWide.forEach((t) => result.problems.push(`wider than screen (after clicks): ${t}`))
+      again.smallTargets.forEach((t) => result.problems.push(`tap target under 44px (after clicks): ${t}`))
+    }
   } catch (error) {
     result.problems.push(`COULD NOT CHECK: ${error.message.split('\n')[0]}`)
   } finally {
@@ -714,6 +889,9 @@ async function main() {
       const alertProblems = await checkAlertsByKeyboard(member)
       results.push({ page: 'alerts-whole-job', screen: viewport.label, problems: alertProblems })
       console.log(`${alertProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  alerts-whole-job`)
+      const routeProblems = await checkRoutesByKeyboard(member)
+      results.push({ page: 'routes-whole-job', screen: viewport.label, problems: routeProblems })
+      console.log(`${routeProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  routes-whole-job`)
     }
     await stranger.close()
     await member.close()
