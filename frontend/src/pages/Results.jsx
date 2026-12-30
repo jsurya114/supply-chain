@@ -12,6 +12,7 @@ import AlertsSection from '../components/results/AlertsSection'
 import ChecksNotice from '../components/results/ChecksNotice'
 import FixSuggestions from '../components/results/FixSuggestions'
 import MalwareBanner from '../components/results/MalwareBanner'
+import RouteSection from '../components/results/RouteSection'
 import ResultsSkeleton from '../components/results/ResultsSkeleton'
 import RiskOverview from '../components/results/RiskOverview'
 import SummaryCards from '../components/results/SummaryCards'
@@ -91,6 +92,7 @@ function CompletedScan({ scan }) {
       <SummaryCards summary={scan.summary} fixes={scan.fixes} groups={groups} />
       {signalsWereChecked(scan.summary) && <ChecksNotice summary={scan.summary} />}
       <AlertsSection summary={scan.summary} groups={groups} />
+      {Array.isArray(scan.packages) && <RouteSection summary={scan.summary} groups={groups} packages={scan.packages} />}
 
       {hasVulnerabilities ? (
         <>

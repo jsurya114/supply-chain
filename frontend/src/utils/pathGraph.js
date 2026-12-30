@@ -71,17 +71,18 @@ export function buildPathTree(packages, limit = FIRST_SHOWN) {
         const known = byKey.get(key)
         const { name, version } = known ? { name: known.name, version: known.version } : parseKey(key)
         node = {
-          id, parentId: parent.id, depth: parent.depth + 1, isRoot: false, key, name, version, pkg: null,
-          isTarget: false, isDirect: parent.isRoot, states: [], children: [], routeTooLong: false,
+          id, parentId: parent.id, depth: parent.depth + 1, isRoot: false, key, name, version, pkg: known ?? null,
+          // Words come from the package's own record, so a risky or unchecked package on the way is never shown as plain
+          // "passes through". A key with no record at all is "not fully checked": we know nothing about it.
+          isTarget: false, isRisky: known ? isRisky(known) : false, isDirect: parent.isRoot,
+          states: known ? nodeStates(known) : ['Not fully checked'], children: [], routeTooLong: false,
         }
         parent.children.push(node)
         byId.set(id, node)
         nodes.push(node)
       }
       if (index === chain.length - 1) { // the end of the chain is the risky package itself
-        node.pkg = pkg
-        node.isTarget = true
-        node.states = nodeStates(pkg)
+        node.isTarget = true // drawn as a stop of its own (one of the worst N)
         node.routeTooLong = routeTooLong
       }
       parent = node

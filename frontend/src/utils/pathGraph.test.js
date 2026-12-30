@@ -57,6 +57,30 @@ test('shared stretches are drawn once and the packages on the way are plain pass
   assert.equal(tree.totalRisky, 3)
 })
 
+test('a risky or unchecked package on the way is never shown as plain "passes through"', () => {
+  // 12 risky packages; the weakest one (a@1) is only drawn as a stop when it is among the worst 10, but it is on the way to the others
+  const parent = pkg('a@1', ['a@1'], { score: 1 })
+  const children = Array.from({ length: 11 }, (_, index) => pkg(`c${index}@1`, ['a@1', `c${index}@1`], { score: 50 + index }))
+  const tree = buildPathTree([parent, ...children], 10)
+  const a = tree.nodes.find((node) => node.key === 'a@1')
+  assert.equal(a.isTarget, false) // not one of the worst 10
+  assert.equal(a.isRisky, true)
+  assert.deepEqual(a.states, ['Vulnerable (CVSS 7.5)']) // but it still says what it is
+
+  const incompleteOnTheWay = buildPathTree([
+    { ...clean('x@1', ['x@1']), incomplete: true },
+    pkg('y@1', ['x@1', 'y@1']),
+  ])
+  assert.deepEqual(incompleteOnTheWay.nodes.find((node) => node.key === 'x@1').states, ['Not fully checked'])
+
+  const unknownOnTheWay = buildPathTree([pkg('y@1', ['ghost@9', 'y@1'])])
+  assert.deepEqual(unknownOnTheWay.nodes.find((node) => node.key === 'ghost@9').states, ['Not fully checked'])
+  assert.equal(unknownOnTheWay.nodes.find((node) => node.key === 'ghost@9').isRisky, false)
+
+  const clean_ = buildPathTree([clean('z@1', ['z@1']), pkg('y@1', ['z@1', 'y@1'])])
+  assert.deepEqual(clean_.nodes.find((node) => node.key === 'z@1').states, []) // truly clean: plain pass-through
+})
+
 test('a risky package that is also on the way to another one is both a target and a parent', () => {
   const tree = buildPathTree([pkg('a@1', ['a@1']), pkg('b@1', ['a@1', 'b@1'])])
   assert.equal(tree.nodes.find((node) => node.key === 'a@1').isTarget, true)
