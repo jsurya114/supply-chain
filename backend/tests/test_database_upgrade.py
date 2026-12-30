@@ -128,6 +128,7 @@ def test_old_scans_open_through_the_history_list_with_signals_checked_false(phas
     assert listing["total"] == 2
     assert [(item["id"], item["status"]) for item in listing["scans"]] == [(2, "failed"), (1, "completed")]
     assert all(item["signals_checked"] is False and item["malware_packages"] is None for item in listing["scans"])
+    assert all(item["incomplete_packages"] is None for item in listing["scans"])  # "not checked" is unknown for an old scan, never 0
     assert listing["scans"][1]["project_score"] == 57 and listing["scans"][1]["vulnerable_packages"] == 1
 
 
@@ -315,6 +316,7 @@ def test_the_history_list_shows_the_malware_count_of_a_part_2_scan() -> None:
     connection.close()
 
     assert item["signals_checked"] is True and item["malware_packages"] == 1
+    assert item["incomplete_packages"] == 8  # the 8 packages saved without a check record count as not fully checked
 
 
 def test_deleting_a_scan_deletes_its_flags_and_malware_findings() -> None:

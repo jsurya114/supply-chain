@@ -159,7 +159,8 @@ def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int
     total = connection.execute("SELECT COUNT(*) FROM scans WHERE user_id = ?", (user_id,)).fetchone()[0]
     rows = connection.execute(
         """SELECT id, project_name, source, created_at, status, project_score, project_label, vulnerable_packages,
-                  signals_version, (SELECT COUNT(*) FROM malware_findings WHERE scan_id = scans.id) AS malware_packages
+                  signals_version, (SELECT COUNT(*) FROM malware_findings WHERE scan_id = scans.id) AS malware_packages,
+                  (SELECT COUNT(*) FROM packages WHERE scan_id = scans.id AND incomplete = 1) AS incomplete_packages
            FROM scans WHERE user_id = ?
            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",  # id breaks ties within the same second
         (user_id, limit, offset),
@@ -178,6 +179,8 @@ def list_scans_for_user(connection: sqlite3.Connection, user_id: int, limit: int
             "vulnerable_packages": row["vulnerable_packages"],
             "signals_checked": row["signals_version"] is not None,  # False = an older scan: the Part 2 checks were not run
             "malware_packages": row["malware_packages"] if row["signals_version"] is not None else None,
+            # How many packages were not fully checked (None for an older scan, where "not checked" is unknown, never 0)
+            "incomplete_packages": row["incomplete_packages"] if row["signals_version"] is not None else None,
         }
         for row in rows
     ]
