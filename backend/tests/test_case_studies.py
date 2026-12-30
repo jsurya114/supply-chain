@@ -7,13 +7,14 @@
 #
 # Safety: nothing is installed, imported or run. A fixture is text, and the network answers are plain JSON files.
 import json
+import re
+from collections import deque
 from pathlib import Path
 
 import pytest
 
 from tests.case_study_support import FIXTURES, ReplayTransport, load_recorded, scan_case, scan_simulation, summarise
 
-CASES = ["event-stream", "ua-parser-js-0.7.29", "ua-parser-js-0.8.0", "ua-parser-js-1.0.0"]
 ALL_FIXTURE_FOLDERS = sorted(path for path in FIXTURES.iterdir() if path.is_dir())
 
 
@@ -34,7 +35,9 @@ def test_every_fixture_is_private_guarded_and_labelled_do_not_install(folder: Pa
     manifest = json.loads((folder / "package.json").read_text())
     assert manifest["private"] is True
     assert manifest["name"].startswith("case-study-") and manifest["name"].endswith("-DO-NOT-INSTALL")
-    assert "exit 1" in manifest["scripts"]["preinstall"]  # an accidental `npm install` stops with an error
+    # The guard is ONE plain message and a failing exit: no network use, no other code. An accidental `npm install` stops here.
+    assert re.fullmatch(r"echo DO NOT INSTALL[A-Za-z0-9 .:,'-]* && exit 1", manifest["scripts"]["preinstall"])
+    assert list(manifest["scripts"]) == ["preinstall"]
     assert (folder / "README-DO-NOT-INSTALL.md").is_file()
     assert "DO NOT INSTALL" in (folder / "README-DO-NOT-INSTALL.md").read_text()
 
@@ -152,3 +155,75 @@ def test_case_4_the_simulation_file_says_it_is_a_simulation_and_not_real_data() 
     card = json.loads((FIXTURES / "xz-simulation" / "simulated-registry-card.json").read_text())
     assert card["_label"].startswith("SIMULATION") and "NOT evidence" in card["_label"]
     assert card["repository_url"].endswith(".invalid/xz-style-demo-package")
+
+
+# ---------------------------------------------------------------- case 3: Log4Shell-style, npm analogue (NOT Log4Shell)
+ANALOGUE = "log4shell-style-npm-analogue"
+CHAIN = ["request@2.88.2", "http-signature@1.2.0", "jsprim@1.4.1", "json-schema@0.2.3"]
+
+
+def shortest_route_in_the_lockfile(target: str) -> list[str]:
+    """The shortest dependency route from the project to `target`, read from the fixture's own package-lock.json (breadth first)."""
+    lock = json.loads((FIXTURES / ANALOGUE / "package-lock.json").read_text())["packages"]
+
+    def entry_of(name: str) -> tuple[str, dict]:
+        return f"{name}@{lock[f'node_modules/{name}']['version']}", lock[f"node_modules/{name}"]
+
+    queue = deque([([], lock[""]["dependencies"])])
+    while queue:
+        route, dependencies = queue.popleft()
+        for name in sorted(dependencies):
+            key, entry = entry_of(name)
+            if key == target:
+                return [*route, key]
+            queue.append(([*route, key], entry.get("dependencies", {})))
+    raise AssertionError(f"{target} is not reachable")
+
+
+def test_case_3_the_analogue_lockfile_is_a_hand_pinned_2021_era_lockfile_with_no_made_up_fields() -> None:
+    lock = json.loads((FIXTURES / ANALOGUE / "package-lock.json").read_text())["packages"]
+    assert lock["node_modules/jsprim"]["version"] == "1.4.1" and lock["node_modules/json-schema"]["version"] == "0.2.3"
+    assert lock["node_modules/jsprim"]["dependencies"]["json-schema"] == "0.2.3"
+    for path, entry in lock.items():
+        if path:  # every package has the registry's own tarball address and integrity hash, or the lockfile would say nothing
+            assert entry["resolved"].startswith("https://registry.npmjs.org/") and entry["integrity"].startswith("sha512-"), path
+
+
+def test_case_3_the_route_has_four_hops_in_the_lockfile_and_the_tools_own_route_says_the_same() -> None:
+    assert shortest_route_in_the_lockfile("json-schema@0.2.3") == CHAIN       # from the fixture lockfile, not from the registry
+    result, transport = replay(ANALOGUE)
+    assert transport.misses == []
+    json_schema = result["packages"]["json-schema@0.2.3"]
+    assert json_schema["introduced_via"] == CHAIN                              # from the tool's own route output
+    assert json_schema["is_direct"] is False
+    assert [key for key, package in result["packages"].items() if package["is_direct"]] == ["request@2.88.2"]
+
+
+def test_case_3_the_buried_critical_vulnerability_is_found_but_scores_high_not_critical() -> None:
+    result, _ = replay(ANALOGUE)
+    json_schema = result["packages"]["json-schema@0.2.3"]
+    assert json_schema["vulnerabilities"] == ["GHSA-896r-f27r-55mw"]
+    assert json_schema["highest_cvss"] == 9.8 and json_schema["highest_epss"] == 0.0383
+    assert (json_schema["score"], json_schema["label"]) == (60, "High")   # CVSS 9.8, but a low exploit chance (EPSS 3.8%) holds it at High
+    assert (result["project_score"], result["project_label"]) == (61, "High")
+    assert result["summary"]["critical_issues"] == 2 and result["summary"]["vulnerable_packages"] == 6
+    assert result["summary"]["incomplete_packages"] == 0 and result["summary"]["malware_packages"] == 0
+
+
+def test_case_3_the_other_findings_in_the_same_lockfile_are_what_the_tool_really_reports() -> None:
+    result, _ = replay(ANALOGUE)
+    scores = {key: (package["score"], package["label"]) for key, package in result["packages"].items() if package["score"]}
+    assert scores == {
+        "json-schema@0.2.3": (60, "High"), "form-data@2.3.3": (58, "Medium"), "uuid@3.4.0": (51, "Medium"),
+        "tough-cookie@2.5.0": (40, "Medium"), "request@2.88.2": (37, "Medium"), "qs@6.5.6": (32, "Medium"),
+        "asn1@0.2.6": (6, "Low"), "ecc-jsbn@0.1.2": (6, "Low"), "forever-agent@0.6.1": (6, "Low"),
+    }
+    fired = {key for key, package in result["packages"].items() if package["flags"]}
+    assert fired == {"uuid@3.4.0", "asn1@0.2.6", "ecc-jsbn@0.1.2", "forever-agent@0.6.1"}   # publisher change and a weak fact: information only
+
+
+def test_case_3_npm_audit_said_four_critical_and_three_moderate_on_the_same_lockfile() -> None:
+    audit = recorded_npm_audit(ANALOGUE)
+    assert audit["output"]["metadata"]["vulnerabilities"] == {"info": 0, "low": 0, "moderate": 3, "high": 0, "critical": 4, "total": 7}
+    assert audit["output"]["vulnerabilities"]["json-schema"]["severity"] == "critical"
+    assert audit["ran_on"] == "2026-12-30"

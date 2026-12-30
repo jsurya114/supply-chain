@@ -1,0 +1,12 @@
+{
+  "name": "case-study-log4shell-style-npm-analogue-DO-NOT-INSTALL",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Case-study fixture for Chain Inspector (Log4Shell-style, npm analogue). DO NOT INSTALL. Text only.",
+  "scripts": {
+    "preinstall": "echo DO NOT INSTALL: this folder is a case-study fixture. && exit 1"
+  },
+  "dependencies": {
+    "request": "2.88.2"
+  }
+}

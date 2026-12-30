@@ -21,7 +21,7 @@ from app.database import create_tables
 from scripts.record_registry_fixtures import trim_history
 from tests.case_study_support import FIXTURES, RECORDED_FILE, RecordingTransport, ReplayTransport, scan_case, summarise
 
-CASES = ["event-stream", "ua-parser-js-0.7.29", "ua-parser-js-0.8.0", "ua-parser-js-1.0.0"]
+CASES = ["event-stream", "log4shell-style-npm-analogue", "ua-parser-js-0.7.29", "ua-parser-js-0.8.0", "ua-parser-js-1.0.0"]
 if len(sys.argv) > 1:
     CASES = sys.argv[1:]
 
