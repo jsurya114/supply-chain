@@ -115,7 +115,7 @@ def login(
     """
     email = normalize_email(request.email)
     ip = login_limiter.client_ip(http_request)
-    wait = login_limiter.seconds_until_allowed(connection, email, ip)
+    wait, ip_reservation = login_limiter.reserve_attempt(connection, email, ip)  # counts this try BEFORE the slow password check
     if wait:
         raise HTTPException(status_code=429, detail=login_limiter.too_many_attempts_message(wait), headers={"Retry-After": str(wait)})
 
@@ -126,10 +126,10 @@ def login(
     password_is_correct = verify_password(request.password, stored_hash)
 
     if user is None or not password_is_correct:
-        login_limiter.record_failure(connection, email, ip)  # an unknown email is counted too, so nothing is revealed
+        # the try was already written down by reserve_attempt, so a wrong or unknown email stays counted (nothing is revealed)
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_MESSAGE)
 
-    login_limiter.clear_email_failures(connection, email)
+    login_limiter.give_back_attempt(connection, email, ip_reservation)
     tokens = start_session(connection, user)
     set_refresh_cookie(response, tokens.refresh_token)
     return session_response_body(user, tokens)

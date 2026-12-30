@@ -245,3 +245,120 @@ def test_registering_and_refreshing_are_not_affected_by_a_login_lockout(client: 
 
     assert register_user(client, email="new@example.com", name="New").status_code == 201
     assert client.post("/api/auth/refresh").status_code == 401  # no cookie: the normal answer, not 429
+
+
+# ---------- review follow-ups: parallel tries, forwarded header lines, IPv6 ----------
+
+def test_parallel_wrong_guesses_cannot_all_pass_the_count_before_any_is_written_down(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each request reserves its try in one locked step BEFORE the slow password check, so at most 5 reach the check."""
+    import threading
+    import time
+    from app.auth import auth_routes
+
+    checks: list[int] = []
+    real_verify = auth_routes.verify_password
+
+    def slow_verify(password: str, stored_hash: str) -> bool:
+        checks.append(1)
+        time.sleep(0.3)  # long enough for every other request to arrive while this one is "checking"
+        return real_verify(password, stored_hash)
+
+    monkeypatch.setattr(auth_routes, "verify_password", slow_verify)
+    statuses: list[int] = []
+
+    def attempt() -> None:
+        statuses.append(login(client, WRONG).status_code)
+
+    threads = [threading.Thread(target=attempt) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(checks) == 5 and sorted(statuses) == [401] * 5 + [429] * 7
+
+
+def test_reserve_attempt_from_many_connections_at_once_hands_out_exactly_the_limit() -> None:
+    import threading
+
+    granted: list[int] = []
+
+    def reserve() -> None:
+        connection = connect()
+        try:
+            wait, _ = login_limiter.reserve_attempt(connection, EMAIL, "203.0.113.5")
+            if wait == 0:
+                granted.append(1)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=reserve) for _ in range(20)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(granted) == config.LOGIN_MAX_FAILURES_PER_EMAIL
+
+
+def test_a_correct_login_gives_its_own_ip_reservation_back_but_not_the_other_ip_failures(client: TestClient) -> None:
+    fail_times(client, 2)
+    assert login(client, RIGHT).status_code == 200
+    connection = connect()
+    rows = connection.execute("SELECT kind FROM login_attempts").fetchall()
+    connection.close()
+
+    assert [row["kind"] for row in rows] == ["ip", "ip"]  # the 2 earlier IP failures stay; the email's rows and this try's IP row are gone
+
+
+def forwarded_request(*lines: str, host: str = "198.51.100.1"):
+    from starlette.requests import Request
+
+    headers = [(b"x-forwarded-for", line.encode()) for line in lines]
+    return Request({"type": "http", "headers": headers, "client": (host, 1234)})
+
+
+def test_with_a_trusted_proxy_all_forwarded_header_lines_are_joined_and_the_last_entry_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "LOGIN_TRUST_PROXY_HEADERS", True)
+
+    request = forwarded_request("10.1.1.1, 10.2.2.2", "198.51.100.7")  # two separate header lines
+
+    assert login_limiter.client_ip(request) == "198.51.100.7"
+
+
+@pytest.mark.parametrize("bad", ["not-an-ip", "999.1.1.1", "", " , "])
+def test_a_forwarded_entry_that_is_not_an_ip_address_falls_back_to_the_connection_address(bad: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "LOGIN_TRUST_PROXY_HEADERS", True)
+
+    assert login_limiter.client_ip(forwarded_request(bad)) == "198.51.100.1"
+
+
+def test_without_a_header_a_trusted_proxy_setting_still_uses_the_connection_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "LOGIN_TRUST_PROXY_HEADERS", True)
+
+    assert login_limiter.client_ip(forwarded_request()) == "198.51.100.1"
+
+
+@pytest.mark.parametrize(
+    "address, counted_as",
+    [
+        ("203.0.113.9", "203.0.113.9"),
+        ("::ffff:203.0.113.9", "203.0.113.9"),                      # IPv4 wearing an IPv6 coat is the same client
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),  # same /64, so the same client
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),                   # another /64 is another client
+        ("fe80::1%eth0", "fe80::/64"),
+        ("testclient", None),
+    ],
+)
+def test_addresses_are_counted_as_ipv4_or_as_an_ipv6_64_network(address: str, counted_as: str | None) -> None:
+    assert login_limiter.normalise_ip(address) == counted_as
+
+
+def test_one_ipv6_client_rotating_inside_its_64_network_hits_the_ip_limit(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "LOGIN_TRUST_PROXY_HEADERS", True)
+    for number in range(config.LOGIN_MAX_FAILURES_PER_IP):
+        login(client, WRONG, f"person{number}@example.com", headers={"X-Forwarded-For": f"2001:db8:1:2::{number + 1:x}"})
+
+    assert login(client, RIGHT, headers={"X-Forwarded-For": "2001:db8:1:2:dead:beef::1"}).status_code == 429
+    assert login(client, RIGHT, headers={"X-Forwarded-For": "2001:db8:1:99::1"}).status_code == 200  # a different /64 is fine

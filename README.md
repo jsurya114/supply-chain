@@ -263,7 +263,8 @@ against a running server.
   is refused too). Unknown emails are counted the same way with the same message, so nothing reveals who has an account.
   A correct login clears that email's counter (not the IP's). The numbers are stored in the database as keyed hashes, never
   as emails or addresses. `X-Forwarded-For` is ignored unless `LOGIN_TRUST_PROXY_HEADERS=true` (then only its last address
-  is used). The limits and the window can be changed in `backend/.env` (`LOGIN_MAX_FAILURES_PER_EMAIL`,
+  is used, and only if it is a valid address). IPv6 clients are counted by their /64 network. A try is written down before the
+  password check, so parallel guesses cannot beat the count. The limits and the window can be changed in `backend/.env` (`LOGIN_MAX_FAILURES_PER_EMAIL`,
   `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_WINDOW_MINUTES`), for example when a whole college lab shares one IP during a demo.
   Limiting by email means someone could deliberately lock a known email out for 15 minutes. That trade-off is accepted for this project.
 - Every refresh swaps the card for a new one. If an old card shows up again, it may have been copied, so that
