@@ -640,11 +640,12 @@ async function checkTabbing(page) {
   ]
 }
 
+// The name of the control the keyboard is on. Nothing focused (the page body) has no name: its text is the whole page.
 const focusedName = (page) =>
-  page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim())
+  page.evaluate(() => (document.activeElement === document.body ? '' : document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim()))
 
 async function tabTo(page, pattern) {
-  for (let press = 0; press < 40; press++) {
+  for (let press = 0; press < 120; press++) { // a long list has many stops before the button below it
     if (pattern.test(await focusedName(page))) return
     await page.keyboard.press('Tab')
   }
@@ -754,10 +755,13 @@ async function checkRoutesByKeyboard(context) {
     if ((await page.locator('.route-row[aria-pressed="true"]').count()) !== 1) problems.push('Enter did not select the route')
     const status = await page.locator('.route-section [role=status]').first().textContent()
     if (!/Route: .*mocha@10\.0\.0.*workerpool@6\.2\.1.*debug@4\.3\.4/.test(status)) problems.push(`the route text is wrong: ${status}`)
+    // Space selects too: move to the next row and press Space, and the selection must move with it.
     await page.keyboard.press('Tab')
-    await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Space')
-    if ((await page.locator('.route-row[aria-pressed="true"]').count()) !== 1) problems.push('Space changed the selection by mistake')
+    const selected = await page.locator('.route-row[aria-pressed="true"]').all()
+    if (selected.length !== 1) problems.push(`Space left ${selected.length} rows selected (should be exactly 1)`)
+    else if (await selected[0].evaluate((row) => row !== document.activeElement)) problems.push('Space did not select the row the keyboard is on')
+    if (!(await page.locator('.route-row:focus-visible').count())) problems.push('the focused route row has no visible focus state')
 
     await page.goto(`${APP_URL}/scan/9205`)
     await page.locator('.route-row').first().waitFor()
@@ -769,6 +773,14 @@ async function checkRoutesByKeyboard(context) {
     if (after <= before) problems.push('"Show more" did not add rows')
     const onRow = await page.evaluate(() => document.activeElement.classList.contains('route-row'))
     if (!onRow) problems.push('after "Show more" the keyboard is not on a route row')
+
+    // No keyboard trap: Tab keeps moving through the page, and eventually leaves it (back to the browser's own controls).
+    let leftThePage = false
+    for (let press = 0; press < 400 && !leftThePage; press++) {
+      await page.keyboard.press('Tab')
+      leftThePage = await page.evaluate(() => document.activeElement === document.body)
+    }
+    if (!leftThePage) problems.push('keyboard trap: Tab never left the page')
   } catch (error) {
     problems.push(error.message.split('\n')[0])
   } finally {
