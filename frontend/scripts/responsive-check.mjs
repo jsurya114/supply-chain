@@ -488,7 +488,8 @@ const PAGES = [
   },
   {
     name: 'results-show-more', path: ({ scanId }) => `/scan/${scanId}`, needsLogin: true, needsRealScan: true,
-    prepare: async (page) => { await page.getByRole('button', { name: /show \d+ more/i }).click() },
+    // The results page has several "Show N more" buttons now (routes, alerts, compare), so this one is the vulnerability table's.
+    prepare: async (page) => { await page.locator('.vuln-more').getByRole('button', { name: /show \d+ more/i }).click() },
   },
   {
     name: 'results-scanning', path: '/scan/9001', needsLogin: true,
