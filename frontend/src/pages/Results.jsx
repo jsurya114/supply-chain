@@ -9,6 +9,7 @@ import { useParams } from 'react-router-dom'
 import { useScanPolling } from '../api/useScanPolling'
 import Navbar from '../components/Navbar'
 import AlertsSection from '../components/results/AlertsSection'
+import CompareSection from '../components/results/CompareSection'
 import ChecksNotice from '../components/results/ChecksNotice'
 import FixSuggestions from '../components/results/FixSuggestions'
 import MalwareBanner from '../components/results/MalwareBanner'
@@ -93,6 +94,7 @@ function CompletedScan({ scan }) {
       {signalsWereChecked(scan.summary) && <ChecksNotice summary={scan.summary} />}
       <AlertsSection summary={scan.summary} groups={groups} />
       {Array.isArray(scan.packages) && <RouteSection summary={scan.summary} groups={groups} packages={scan.packages} />}
+      <CompareSection scan={scan} />
 
       {hasVulnerabilities ? (
         <>

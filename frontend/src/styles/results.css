@@ -168,3 +168,16 @@
 .breakdown-list, .breakdown-flags { display: grid; gap: var(--space-half); margin: 0; padding: 0; list-style: none; }
 .breakdown-list li { display: flex; justify-content: space-between; gap: var(--space-2); }
 .breakdown-flags { padding-left: var(--space-2); list-style: disc; }
+
+/* ---------- Compare with previous scan ---------- */
+.compare-result { display: grid; gap: var(--space-2); min-width: 0; }
+.compare-score { font-weight: 600; }
+.compare-counts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; font-weight: 600; }
+.compare-group { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; }
+.compare-group-title { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-body); }
+.compare-group-title svg { flex: none; color: var(--color-accent); }
+.compare-items { display: grid; gap: var(--space-1); width: 100%; margin: 0; padding: 0; list-style: none; }
+.compare-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--color-bg); border: var(--border); border-radius: var(--radius); overflow-wrap: anywhere; min-width: 0; }
+.compare-text { min-width: 0; }
+.compare-upgrade summary { min-height: var(--tap-size); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.compare-sub { display: grid; gap: var(--space-half); margin: 0 0 var(--space-1); padding-left: var(--space-3); }
