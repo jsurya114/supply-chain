@@ -13,7 +13,7 @@
 // Output: screenshots/<page>-<width>.png and screenshots/report.json
 //         (with --zoom: screenshots/<page>-<width>-zoom200.png and screenshots/report-zoom200.json)
 //         (with --keyboard: no screenshots, only screenshots/report-keyboard.json)
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -28,6 +28,8 @@ const TEST_PASSWORD = process.env.TEST_PASSWORD || 's3cret-pass'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCREENSHOT_DIR = path.join(HERE, '..', 'screenshots')
 const SAMPLE_PACKAGE_JSON = path.join(HERE, '..', '..', 'sample-project', 'package.json')
+// A REAL scan result (flatmap-stream, lodash, left-pad) saved from the live API. Variants below are cut from it.
+const REAL_SAMPLE = JSON.parse(await readFile(path.join(HERE, 'sample-scans', 'real-sample.json'), 'utf8'))
 
 // Every screen size we promise to support. "landscape" is a phone turned sideways.
 const VIEWPORTS = [
@@ -99,6 +101,116 @@ const longNames = {
     package_name: LONG_NAME, current_version: '10.20.30-beta.40', fixed_version: '10.20.31-beta.41', action: '', is_direct: false,
     introduced_via: LONG_CHAIN, vulnerability_ids: ['GHSA-aaaa-bbbb-cccc'], unfixed_vulnerability_ids: ['GHSA-dddd'], risk_score: 100, priority: 100,
   }],
+}
+
+
+// ---------------------------------------------------------------- Part 2 states (made from the real sample scan)
+// The real sample has: flatmap-stream (a real MAL- malware report), lodash (known vulnerabilities, fully checked),
+// left-pad (registry unavailable on purpose, so "not fully checked"). Each variant below is cut from it.
+const copy = (value) => JSON.parse(JSON.stringify(value))
+const samplePackage = (name) => copy(REAL_SAMPLE.packages.find((p) => p.name === name))
+const sampleVulnerabilities = (name) => copy(REAL_SAMPLE.vulnerabilities.filter((v) => v.package_name === name))
+const checkedSummary = (changes) => ({
+  project_score: 0, project_label: 'Low', total_packages: 0, vulnerable_packages: 0, critical_issues: 0, signals_checked: true,
+  malware_packages: 0, incomplete_packages: 0, unchecked_count: 0, skipped_for_time_count: 0, unavailable_count: 0, partial_count: 0, ...changes,
+})
+const flag = (signal_id, category, points, reason) => ({ signal_id, category, points, reason })
+function complete(pkg) { // the same real package, with its checks finished
+  return { ...pkg, incomplete: false, incomplete_reasons: [], registry_status: 'complete', malware_checked: true }
+}
+
+// 1. MALWARE: the real flatmap-stream report next to the real lodash, all checks finished.
+function malwareScan() {
+  const flatmap = complete(samplePackage('flatmap-stream'))
+  return {
+    packages: [flatmap, samplePackage('lodash')], vulnerabilities: [...sampleVulnerabilities('flatmap-stream'), ...sampleVulnerabilities('lodash')],
+    fixes: copy(REAL_SAMPLE.fixes), project_name: 'malware-demo',
+    summary: checkedSummary({ project_score: 100, project_label: 'Critical', total_packages: 2, vulnerable_packages: 2, critical_issues: 2, malware_packages: 1 }),
+  }
+}
+
+// 2. INCOMPLETE: the real lodash and the real left-pad (registry unavailable), plus two made-up packages so every count shows.
+function incompleteScan() {
+  const leftPad = samplePackage('left-pad')
+  const skipped = { ...leftPad, key: 'slow-one@1.0.0', name: 'slow-one', version: '1.0.0', registry_status: 'skipped', incomplete_reasons: ['The registry lookup ran out of time before this package, so health and install-script checks were not done.'] }
+  const noMalwareCheck = { ...leftPad, key: 'unchecked-one@2.0.0', name: 'unchecked-one', version: '2.0.0', registry_status: 'complete', malware_checked: false, incomplete_reasons: ['The malware check could not be done, so a known malicious package would not show here.'] }
+  return {
+    packages: [samplePackage('lodash'), leftPad, skipped, noMalwareCheck], vulnerabilities: sampleVulnerabilities('lodash'), fixes: copy(REAL_SAMPLE.fixes.filter((f) => f.package_name === 'lodash')),
+    project_name: 'incomplete-demo',
+    summary: checkedSummary({ project_score: 57, project_label: 'Medium', total_packages: 4, vulnerable_packages: 1, critical_issues: 0, incomplete_packages: 3, unchecked_count: 1, unavailable_count: 1, skipped_for_time_count: 1 }),
+  }
+}
+
+// 3. OLD PHASE 1 SCAN: the real lodash as the old API shows it (every new field empty, signals_checked false).
+function oldScan() {
+  const lodash = samplePackage('lodash')
+  Object.assign(lodash, { flags: null, malicious: null, incomplete: null, incomplete_reasons: null, score_parts: null, malware_checked: null, registry_status: null })
+  return {
+    packages: [lodash], vulnerabilities: sampleVulnerabilities('lodash'), fixes: copy(REAL_SAMPLE.fixes.filter((f) => f.package_name === 'lodash')), project_name: 'old-phase-1-scan',
+    summary: { project_score: 57, project_label: 'Medium', total_packages: 1, vulnerable_packages: 1, critical_issues: 0, signals_checked: false,
+      malware_packages: null, incomplete_packages: null, unchecked_count: null, skipped_for_time_count: null, unavailable_count: null, partial_count: null },
+  }
+}
+
+// 4. CLEAN AND COMPLETE: the real left-pad with its checks finished, and nothing found.
+function cleanScan() {
+  return {
+    packages: [complete(samplePackage('left-pad'))], vulnerabilities: [], fixes: [], project_name: 'clean-demo',
+    summary: checkedSummary({ total_packages: 1 }),
+  }
+}
+
+// 5. HOSTILE TEXT: names, reasons and messages that try to become HTML, flip the text direction, hide, or never end.
+const HTML_BAIT = '<img src=x onerror="window.__pwned=true"><script>window.__pwned=true</script>'
+const HOSTILE = `evil${HTML_BAIT}\u202Eexe.txt\u200B\u200Bname`
+function hostileScan() {
+  const hostile = (name, changes) => ({ ...samplePackage('left-pad'), key: `${name}@1.0.0`, name, version: '1.0.0', registry_status: 'complete', incomplete: false, incomplete_reasons: [], ...changes })
+  return {
+    project_name: `${HTML_BAIT}\u202Eproject`,
+    packages: [
+      hostile(HOSTILE, {
+        score: 100, label: 'Critical', is_direct: true,
+        malicious: { ids: ['MAL-2025-1', 'javascript:alert(1)', `MAL-${'9'.repeat(120)}`, '<b>x</b>'], summary: HTML_BAIT, urls: ['javascript:alert(1)'], message: `${HTML_BAIT} Remove it. ${'x'.repeat(300)}` },
+        flags: [flag('install_script_dangerous', 'behaviour', 1, `${HTML_BAIT} downloads and runs a file. ${'y'.repeat(300)}`)],
+        score_parts: [{ label: `${HTML_BAIT} part`, points: 100, detail: '\u202Edetail' }],
+      }),
+      hostile(`${LONG_NAME}-publisher`, { score: 5, label: 'Low', flags: [flag('health_publisher_changed', 'health', 0.35, `Published by ${HTML_BAIT}; the previous version was published by \u202Eevil. Maintainers sometimes hand over a package, so check this is expected.`)] }),
+      hostile('worth\u200Bone', { score: 12, label: 'Low', flags: [flag('health_low_downloads', 'health', 0.2, 'Only 3 downloads a week.'), flag('health_publisher_changed', 'health', 0.35, 'Published by a; the previous version was published by b.')] }),
+    ],
+    vulnerabilities: [], fixes: [],
+    summary: checkedSummary({ project_score: 100, project_label: 'Critical', total_packages: 3, malware_packages: 1 }),
+  }
+}
+
+// 6. ALL GROUPS: one package for each kind of alert, and enough "not fully checked" ones to need "Show more".
+function allGroupsScan() {
+  const base = samplePackage('left-pad')
+  const make = (name, changes) => ({ ...base, key: `${name}@1.0.0`, name, version: '1.0.0', registry_status: 'complete', incomplete: false, incomplete_reasons: [], ...changes })
+  const unchecked = Array.from({ length: 12 }, (_, index) => ({ ...base, key: `unchecked-${index}@1.0.0`, name: `unchecked-${index}`, version: '1.0.0' }))
+  return {
+    packages: [
+      make('has-bad-install-script', { score: 20, label: 'Low', flags: [flag('install_script_dangerous', 'behaviour', 1, 'The install script downloads a file and runs it: curl | sh.')] }),
+      make('lodahs', { score: 14, label: 'Low', flags: [flag('typosquat_lookalike_name', 'typosquat', 0.9, 'Looks like "lodash", a package with 50,000,000 downloads a week. It has 12.')] }),
+      make('weakly-odd', { score: 5, label: 'Low', flags: [flag('health_abandoned', 'health', 0.15, 'No new release for 4 years and only 800 downloads a week.')] }),
+      make('handed-over', { score: 5, label: 'Low', flags: [flag('health_publisher_changed', 'health', 0.35, 'Published by Sam; the previous version was published by Alex. Maintainers sometimes hand over a package, so check this is expected.')] }),
+      make('handed-over-and-quiet', { score: 8, label: 'Low', flags: [flag('health_publisher_changed', 'health', 0.35, 'Published by Sam; the previous version was published by Alex.'), flag('health_low_downloads', 'health', 0.2, 'Only 40 downloads a week.')] }),
+      ...unchecked,
+    ],
+    vulnerabilities: [], fixes: [], project_name: 'all-groups-demo',
+    summary: checkedSummary({ project_score: 20, project_label: 'Low', total_packages: 17, incomplete_packages: 12, unavailable_count: 12 }),
+  }
+}
+
+// After the page loaded, make sure hostile text did not become anything live.
+async function verifyNothingInjected(page) {
+  const found = await page.evaluate(() => ({
+    pwned: window.__pwned === true,
+    injected: document.querySelectorAll('main img, main script, main b').length,
+  }))
+  const problems = []
+  if (found.pwned) problems.push('hostile text RAN as code (window.__pwned was set)')
+  if (found.injected > 0) problems.push(`hostile text became ${found.injected} real element(s)`)
+  return problems
 }
 
 // A made-up history entry, for states that are hard to get from real scans.
@@ -198,6 +310,35 @@ const PAGES = [
     name: 'results-long-names', path: '/scan/9005', needsLogin: true,
     beforeGoto: (page) => mockFinishedScan(page, 9005, longNames),
     prepare: async (page) => { await page.locator('main [aria-expanded="false"]').first().click() },
+  },
+
+  // ---- Part 2 results states (see the functions above). Each is a full finished scan answered by the browser, not the server.
+  { name: 'results-malware', path: '/scan/9101', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9101, malwareScan()) },
+  { name: 'results-incomplete', path: '/scan/9102', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9102, incompleteScan()) },
+  { name: 'results-old-phase1', path: '/scan/9103', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9103, oldScan()) },
+  { name: 'results-clean-complete', path: '/scan/9104', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9104, cleanScan()) },
+  {
+    name: 'results-hostile-text', path: '/scan/9105', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9105, hostileScan()),
+    prepare: async (page) => {
+      for (const button of await page.locator('.alert-toggle').all()) await button.click()
+    },
+    verify: verifyNothingInjected,
+  },
+  { name: 'results-real-sample', path: '/scan/9106', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9106, copy(REAL_SAMPLE)) },
+  {
+    name: 'results-alerts-all-groups', path: '/scan/9107', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9107, allGroupsScan()),
+  },
+  {
+    // Everything opened: a row's breakdown and every "What this means" note.
+    name: 'results-alerts-opened', path: '/scan/9102', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9102, incompleteScan()),
+    prepare: async (page) => {
+      for (const button of await page.locator('.what-this-means-button').all()) await button.click()
+      for (const button of await page.locator('.alert-toggle').all()) await button.click()
+    },
+  },
+  {
+    name: 'results-vulnerability-breakdown', path: '/scan/9101', needsLogin: true, beforeGoto: (page) => mockFinishedScan(page, 9101, malwareScan()),
+    prepare: async (page) => { await page.locator('.vuln-toggle').first().click() },
   },
   {
     name: 'results-loading', path: '/scan/9002', needsLogin: true,
@@ -432,6 +573,42 @@ async function checkHistoryByKeyboard(context) {
   return problems
 }
 
+
+// The Alerts job without a mouse, on the made-up "incomplete" scan: open a "What this means" note, open a package's
+// breakdown, and use "Show more", each with Enter or Space, checking where the keyboard ends up.
+async function checkAlertsByKeyboard(context) {
+  const page = await context.newPage()
+  const problems = []
+  try {
+    await page.route('**/api/scan/9108', (route) => route.fulfill({ json: { id: 9108, status: 'completed', warning: null, source: 'package-lock.json', completed_at: '2026-12-10T09:30:00+00:00', ...allGroupsScan() } }))
+    await page.goto(`${APP_URL}/scan/9108`)
+    await page.locator('.what-this-means-button').first().waitFor()
+
+    await tabTo(page, /^What this means$/)
+    await page.keyboard.press('Enter')
+    if ((await page.locator('.what-this-means-button').first().getAttribute('aria-expanded')) !== 'true') problems.push('Enter did not open "What this means"')
+    if ((await page.locator('.what-this-means-note').count()) !== 1) problems.push('the "What this means" note did not appear')
+    await page.keyboard.press('Space')
+    if ((await page.locator('.what-this-means-note').count()) !== 0) problems.push('Space did not close "What this means"')
+
+    await tabTo(page, /^has-bad-install-script@1\.0\.0$/)
+    await page.keyboard.press('Space')
+    if ((await page.locator('.alert-details').count()) !== 1) problems.push('Space did not open the package breakdown')
+    if (!(await page.getByText('How the score was built').first().isVisible())) problems.push('the breakdown is not visible')
+    await page.keyboard.press('Enter')
+    if ((await page.locator('.alert-details').count()) !== 0) problems.push('Enter did not close the package breakdown')
+
+    await tabTo(page, /^Show 2 more$/)
+    await page.keyboard.press('Enter')
+    if ((await page.locator('.alert-group--unchecked .alert-item').count()) !== 12) problems.push('"Show more" did not add the last packages')
+  } catch (error) {
+    problems.push(error.message.split('\n')[0])
+  } finally {
+    await page.close()
+  }
+  return problems
+}
+
 // ---------------------------------------------------------------- helpers
 
 async function logIn(page) {
@@ -479,6 +656,7 @@ async function checkOnePage({ context, pageDef, viewport, scanId }) {
       return result
     }
     await page.waitForTimeout(500) // let animations settle before the photo
+    if (pageDef.verify) result.problems.push(...(await pageDef.verify(page)))
 
     if (isKeyboardCheck) {
       result.problems.push(...(await checkTabbing(page)))
@@ -533,6 +711,9 @@ async function main() {
       const problems = await checkHistoryByKeyboard(member)
       results.push({ page: 'history-whole-job', screen: viewport.label, problems })
       console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  history-whole-job`)
+      const alertProblems = await checkAlertsByKeyboard(member)
+      results.push({ page: 'alerts-whole-job', screen: viewport.label, problems: alertProblems })
+      console.log(`${alertProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  alerts-whole-job`)
     }
     await stranger.close()
     await member.close()

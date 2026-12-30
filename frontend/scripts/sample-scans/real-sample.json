@@ -1,0 +1,344 @@
+{
+ "id": 1,
+ "status": "completed",
+ "stage": "done",
+ "error_message": null,
+ "warning": null,
+ "source": "package-lock.json",
+ "project_name": "demo",
+ "created_at": "2026-12-30T06:14:36+00:00",
+ "completed_at": "2026-12-30T06:14:48+00:00",
+ "summary": {
+  "project_score": 100,
+  "project_label": "Critical",
+  "total_packages": 3,
+  "vulnerable_packages": 2,
+  "critical_issues": 2,
+  "signals_checked": true,
+  "malware_packages": 1,
+  "incomplete_packages": 2,
+  "unchecked_count": 0,
+  "skipped_for_time_count": 0,
+  "unavailable_count": 1,
+  "partial_count": 1
+ },
+ "packages": [
+  {
+   "key": "flatmap-stream@0.1.1",
+   "name": "flatmap-stream",
+   "version": "0.1.1",
+   "is_direct": true,
+   "score": 100,
+   "label": "Critical",
+   "highest_cvss": 9.8,
+   "highest_epss": null,
+   "vulnerability_count": 2,
+   "introduced_via": [
+    "flatmap-stream@0.1.1"
+   ],
+   "flags": [
+    {
+     "signal_id": "health_abandoned",
+     "category": "health",
+     "points": 0.15,
+     "reason": "No new release for 8 years and only 169 downloads a week."
+    },
+    {
+     "signal_id": "health_minor_signs",
+     "category": "health",
+     "points": 0.05,
+     "reason": "Also: only one maintainer."
+    }
+   ],
+   "malicious": {
+    "ids": [
+     "MAL-2025-20690"
+    ],
+    "summary": "Malicious code in flatmap-stream (npm)",
+    "urls": [
+     "https://osv.dev/vulnerability/MAL-2025-20690"
+    ],
+    "message": "Reported as malicious code, not as a vulnerability. Remove it, and treat any secrets (tokens, keys, passwords) that were available where it was installed as exposed."
+   },
+   "incomplete": true,
+   "incomplete_reasons": [
+    "Only part of the registry facts could be read, so some health and install-script checks were skipped."
+   ],
+   "score_parts": [
+    {
+     "label": "Known vulnerabilities (severity)",
+     "points": 58.8,
+     "detail": "worst CVSS 9.8 of 10, weight 0.6"
+    },
+    {
+     "label": "Health signals",
+     "points": 3.0,
+     "detail": "flags add up to 0.2, weight 0.15"
+    },
+    {
+     "label": "Confirmed malware report",
+     "points": 100,
+     "detail": "MAL-2025-20690: the score is set to 100"
+    }
+   ],
+   "malware_checked": true,
+   "registry_status": "partial"
+  },
+  {
+   "key": "lodash@4.17.15",
+   "name": "lodash",
+   "version": "4.17.15",
+   "is_direct": true,
+   "score": 57,
+   "label": "Medium",
+   "highest_cvss": 8.1,
+   "highest_epss": 0.20608,
+   "vulnerability_count": 5,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ],
+   "flags": [],
+   "malicious": null,
+   "incomplete": false,
+   "incomplete_reasons": [],
+   "score_parts": [
+    {
+     "label": "Known vulnerabilities (severity)",
+     "points": 48.6,
+     "detail": "worst CVSS 8.1 of 10, weight 0.6"
+    },
+    {
+     "label": "Known vulnerabilities (exploit chance)",
+     "points": 8.24,
+     "detail": "highest EPSS 0.206, weight 0.4"
+    }
+   ],
+   "malware_checked": true,
+   "registry_status": "complete"
+  },
+  {
+   "key": "left-pad@1.3.0",
+   "name": "left-pad",
+   "version": "1.3.0",
+   "is_direct": true,
+   "score": 0,
+   "label": "Low",
+   "highest_cvss": null,
+   "highest_epss": null,
+   "vulnerability_count": 0,
+   "introduced_via": [
+    "left-pad@1.3.0"
+   ],
+   "flags": [],
+   "malicious": null,
+   "incomplete": true,
+   "incomplete_reasons": [
+    "The npm registry could not be reached, so health and install-script checks were not done."
+   ],
+   "score_parts": [],
+   "malware_checked": true,
+   "registry_status": "unavailable"
+  }
+ ],
+ "vulnerabilities": [
+  {
+   "id": "GHSA-9x64-5r7x-2q53",
+   "aliases": [],
+   "cve_ids": [],
+   "package_key": "flatmap-stream@0.1.1",
+   "package_name": "flatmap-stream",
+   "package_version": "0.1.1",
+   "summary": "Malicious Package in flatmap-stream",
+   "description": "Version 0.1.1 of `flatmap-stream` is considered malicious.\n\nThis module runs an encrypted payload targeting a very specific application, `copay` and because they shared the same description it would have likely worked for `copay-dash`.\n\nThe injected code:\n\n- Read in AES encrypted data from a file disguised as a test fixture\n- Grabbed the npm package description of the module that imported it, using an automatically set environment variable\n- Used the package description as a key to decrypt a chunk of data pulled in from the disguised file\n\nThe decrypted data was part of a module, which was then compiled in memory and executed.\n\nThis module performed the following actions:\n\n- Decrypted another chunk of data from the disguised file\n- Concatenated a small, commented prefix from the first decrypted chunk to the end of the second decrypted chunk\n- Performed minor decoding tasks to transform the concatenated block of code from invalid JS to valid JS (we believe this was done to evade detection by dynamic analysis tools)\n- Wrote this processed block of JS out to a file stored in a dependency that would be packaged by the build scripts: \n\nThe chunk of code that was written out was the actual malicious code, intended to be run on devices owned by the end users of Copay.\n\nThis code would do the following:\n\n- Detect the current environment: Mobile/Cordova/Electron\n- Check the Bitcoin and Bitcoin Cash balances on the victim's copay account\n- If the current balance was greater than 100 Bitcoin, or 1000 Bitcoin Cash:\n  - Harvest the victim's account data in full\n  - Harvest the victim's copay private keys\n  - Send the victim's account data/private keys off to a collection\n\n\n## Recommendation\n\nIf you find this module in your environment it's best to remove it. The malicious version of event-stream and flatmap-stream have been removed from the npm Registry.",
+   "cvss_score": 9.8,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "cvss_is_estimated": false,
+   "severity_label": "Critical",
+   "epss_score": null,
+   "fixed_version": null,
+   "is_direct": true,
+   "introduced_via": [
+    "flatmap-stream@0.1.1"
+   ]
+  },
+  {
+   "id": "GHSA-mh6f-8j2x-4483",
+   "aliases": [],
+   "cve_ids": [],
+   "package_key": "flatmap-stream@0.1.1",
+   "package_name": "flatmap-stream",
+   "package_version": "0.1.1",
+   "summary": "Critical severity vulnerability that affects event-stream and flatmap-stream",
+   "description": "The NPM package `flatmap-stream` is considered malicious.  A malicious actor added this package as a dependency to the NPM `event-stream` package in version `3.3.6`.  Users of `event-stream` are encouraged to downgrade to the last non-malicious version, `3.3.4`, or upgrade to the latest  4.x version. \n\nUsers of `flatmap-stream` are encouraged to remove the dependency entirely.\n",
+   "cvss_score": 9.8,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "cvss_is_estimated": false,
+   "severity_label": "Critical",
+   "epss_score": null,
+   "fixed_version": null,
+   "is_direct": true,
+   "introduced_via": [
+    "flatmap-stream@0.1.1"
+   ]
+  },
+  {
+   "id": "GHSA-r5fr-rjxr-66jc",
+   "aliases": [
+    "CVE-2026-4800"
+   ],
+   "cve_ids": [
+    "CVE-2026-4800"
+   ],
+   "package_key": "lodash@4.17.15",
+   "package_name": "lodash",
+   "package_version": "4.17.15",
+   "summary": "lodash vulnerable to Code Injection via `_.template` imports key names",
+   "description": "### Impact\n\nThe fix for [CVE-2021-23337](https://github.com/advisories/GHSA-35jh-r3h4-6jhm) added validation for the `variable` option in `_.template` but did not apply the same validation to `options.imports` key names. Both paths flow into the same `Function()` constructor sink.\n\nWhen an application passes untrusted input as `options.imports` key names, an attacker can inject default-parameter expressions that execute arbitrary code at template compilation time.\n\nAdditionally, `_.template` uses `assignInWith` to merge imports, which enumerates inherited properties via `for..in`. If `Object.prototype` has been polluted by any other vector, the polluted keys are copied into the imports object and passed to `Function()`.\n\n### Patches\n\nUsers should upgrade to version 4.18.0.\n\nThe fix applies two changes:\n1. Validate `importsKeys` against the existing `reForbiddenIdentifierChars` regex (same check already used for the `variable` option)\n2. Replace `assignInWith` with `assignWith` when merging imports, so only own properties are enumerated\n\n### Workarounds\n\nDo not pass untrusted input as key names in `options.imports`. Only use developer-controlled, static key names.",
+   "cvss_score": 8.1,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+   "cvss_is_estimated": false,
+   "severity_label": "High",
+   "epss_score": 0.03023,
+   "fixed_version": "4.18.0",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ]
+  },
+  {
+   "id": "GHSA-p6mc-m468-83gw",
+   "aliases": [
+    "CVE-2020-8203"
+   ],
+   "cve_ids": [
+    "CVE-2020-8203"
+   ],
+   "package_key": "lodash@4.17.15",
+   "package_name": "lodash",
+   "package_version": "4.17.15",
+   "summary": "Prototype Pollution in lodash",
+   "description": "Versions of lodash prior to 4.17.19 are vulnerable to Prototype Pollution. The functions `pick`, `set`, `setWith`, `update`, `updateWith`, and `zipObjectDeep` allow a malicious user to modify the prototype of Object if the property identifiers are user-supplied. Being affected by this issue requires manipulating objects based on user-provided property values or arrays.\n\nThis vulnerability causes the addition or modification of an existing property that will exist on all objects and may lead to Denial of Service or Code Execution under specific circumstances.",
+   "cvss_score": 7.4,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H",
+   "cvss_is_estimated": false,
+   "severity_label": "High",
+   "epss_score": 0.05213,
+   "fixed_version": "4.17.19",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ]
+  },
+  {
+   "id": "GHSA-35jh-r3h4-6jhm",
+   "aliases": [
+    "CVE-2021-23337"
+   ],
+   "cve_ids": [
+    "CVE-2021-23337"
+   ],
+   "package_key": "lodash@4.17.15",
+   "package_name": "lodash",
+   "package_version": "4.17.15",
+   "summary": "Command Injection in lodash",
+   "description": "`lodash` versions prior to 4.17.21 are vulnerable to Command Injection via the template function.",
+   "cvss_score": 7.2,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+   "cvss_is_estimated": false,
+   "severity_label": "High",
+   "epss_score": 0.20608,
+   "fixed_version": "4.17.21",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ]
+  },
+  {
+   "id": "GHSA-xxjr-mmjv-4gpg",
+   "aliases": [
+    "CVE-2025-13465"
+   ],
+   "cve_ids": [
+    "CVE-2025-13465"
+   ],
+   "package_key": "lodash@4.17.15",
+   "package_name": "lodash",
+   "package_version": "4.17.15",
+   "summary": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+   "description": "### Impact\n\nThe `_.unset`, `_.omit`, and `_.pullAt` functions are vulnerable to prototype pollution. An attacker can pass crafted paths which cause Lodash to delete methods from global prototypes.\n\nThe issue permits deletion of properties but does not allow overwriting their original behavior.\n\n### Patches\n\nThe issue is patched from 4.17.23 to 4.18.0 depending on the package: `lodash`, `lodash-es`, and `lodash-amd` in 4.17.23, and the standalone `lodash.unset` and `lodash.omit` packages in 4.18.0.\n\n### Workarounds\n\nNone. Upgrade to the patched version.",
+   "cvss_score": 6.5,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L",
+   "cvss_is_estimated": false,
+   "severity_label": "Medium",
+   "epss_score": 0.01953,
+   "fixed_version": "4.17.23",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ]
+  },
+  {
+   "id": "GHSA-29mw-wpgm-hmr9",
+   "aliases": [
+    "CVE-2020-28500"
+   ],
+   "cve_ids": [
+    "CVE-2020-28500"
+   ],
+   "package_key": "lodash@4.17.15",
+   "package_name": "lodash",
+   "package_version": "4.17.15",
+   "summary": "Regular Expression Denial of Service (ReDoS) in lodash",
+   "description": "All versions of package lodash prior to 4.17.21 are vulnerable to Regular Expression Denial of Service (ReDoS) via the `toNumber`, `trim` and `trimEnd` functions. \n\nSteps to reproduce (provided by reporter Liyuan Chen):\n```js\nvar lo = require('lodash');\n\nfunction build_blank(n) {\n    var ret = \"1\"\n    for (var i = 0; i < n; i++) {\n        ret += \" \"\n    }\n    return ret + \"1\";\n}\nvar s = build_blank(50000) var time0 = Date.now();\nlo.trim(s) \nvar time_cost0 = Date.now() - time0;\nconsole.log(\"time_cost0: \" + time_cost0);\nvar time1 = Date.now();\nlo.toNumber(s) var time_cost1 = Date.now() - time1;\nconsole.log(\"time_cost1: \" + time_cost1);\nvar time2 = Date.now();\nlo.trimEnd(s);\nvar time_cost2 = Date.now() - time2;\nconsole.log(\"time_cost2: \" + time_cost2);\n```",
+   "cvss_score": 5.3,
+   "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+   "cvss_is_estimated": false,
+   "severity_label": "Medium",
+   "epss_score": 0.07424,
+   "fixed_version": "4.17.21",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ]
+  }
+ ],
+ "fixes": [
+  {
+   "package_name": "flatmap-stream",
+   "current_version": "0.1.1",
+   "fixed_version": null,
+   "action": "No fixed version of flatmap-stream (0.1.1) has been published yet. Consider replacing it, or watch for an update.",
+   "is_direct": true,
+   "introduced_via": [
+    "flatmap-stream@0.1.1"
+   ],
+   "vulnerability_ids": [],
+   "unfixed_vulnerability_ids": [
+    "GHSA-9x64-5r7x-2q53",
+    "GHSA-mh6f-8j2x-4483"
+   ],
+   "risk_score": 100,
+   "priority": 105.0
+  },
+  {
+   "package_name": "lodash",
+   "current_version": "4.17.15",
+   "fixed_version": "4.18.0",
+   "action": "Upgrade lodash from 4.17.15 to 4.18.0.",
+   "is_direct": true,
+   "introduced_via": [
+    "lodash@4.17.15"
+   ],
+   "vulnerability_ids": [
+    "GHSA-r5fr-rjxr-66jc",
+    "GHSA-p6mc-m468-83gw",
+    "GHSA-35jh-r3h4-6jhm",
+    "GHSA-xxjr-mmjv-4gpg",
+    "GHSA-29mw-wpgm-hmr9"
+   ],
+   "unfixed_vulnerability_ids": [],
+   "risk_score": 57,
+   "priority": 62.0
+  }
+ ]
+}
