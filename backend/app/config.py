@@ -250,3 +250,13 @@ NPM_VERSION_REGEX = r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.\-]+))?(?:
 EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 # Folder that holds installed packages inside a lockfile path.
 NODE_MODULES_FOLDER = "node_modules/"
+
+# --- Part 2, Step 12: PDF report (see app/pdf_report/) ---
+# Row limits keep a huge scan's PDF a sensible size. Past a limit the report says "N more not shown": never silent.
+PDF_MAX_VULNERABILITIES = 300
+PDF_MAX_ALERTS_PER_GROUP = 100
+PDF_MAX_FIXES = 50
+PDF_MAX_ROUTES = 50
+PDF_MAX_DESCRIPTION_CHARACTERS = 240   # a longer description is shortened, and says so
+PDF_MAX_FILE_BYTES = 20 * 1024 * 1024  # a report bigger than this is refused rather than sent
+PDF_FILE_NAME_MAX_LETTERS = 40         # of the project name, in the download's file name
