@@ -80,7 +80,12 @@ export function compareScans(previous, current) {
   const flagsCompared = signalsWereChecked(previous.summary) && signalsWereChecked(current.summary)
   const before = listProblems(previous, flagsCompared)
   const after = listProblems(current, flagsCompared)
-  const upgrades = findUpgrades(before.packages, after.packages).map((upgrade) => ({ ...upgrade, fixed: [], introduced: [] }))
+  const upgrades = findUpgrades(before.packages, after.packages).map((upgrade) => {
+    const newVersion = after.packages.get(upgrade.toKey)
+    // When warning signs are compared, an upgrade to a version that was not fully checked says so on its line.
+    const notFullyChecked = flagsCompared && !(wasFullyChecked(newVersion, 'malware') && wasFullyChecked(newVersion, 'registry'))
+    return { ...upgrade, fixed: [], introduced: [], notFullyChecked }
+  })
   const upgradeByKey = new Map()
   for (const upgrade of upgrades) {
     upgradeByKey.set(upgrade.fromKey, upgrade)
@@ -106,7 +111,13 @@ export function compareScans(previous, current) {
     if (after.problems.has(problem.key)) continue
     const upgrade = upgradeByKey.get(problem.packageKey)
     if (upgrade?.fromKey === problem.packageKey) {
-      upgrade.fixed.push(problem)
+      // Same rule as everywhere: a warning sign or malware report is "fixed" only if the NEW version was fully checked.
+      const newVersion = after.packages.get(upgrade.toKey)
+      if (problem.kind !== 'vulnerability' && !wasFullyChecked(newVersion, problem.kind === 'malware' ? 'malware' : 'registry')) {
+        result.couldNotCompare.push({ ...problem, note: `The new version (${upgrade.to}) was not fully checked, so we cannot say the problem is gone.` })
+      } else {
+        upgrade.fixed.push(problem)
+      }
       continue
     }
     const stillThere = after.packages.get(problem.packageKey)
@@ -137,5 +148,6 @@ export function upgradeSentence(upgrade) {
   const introduced = upgrade.introduced.length
   let sentence = `${upgrade.name} ${upgrade.from} to ${upgrade.to}: ${fixed === 0 ? 'no problems fixed' : `${plural(fixed, 'problem', 'problems')} fixed`}`
   if (introduced > 0) sentence += `, ${plural(introduced, 'new problem', 'new problems')}`
+  if (upgrade.notFullyChecked) sentence += '. The new version was not fully checked, so warning signs and malware reports could not be compared'
   return sentence
 }

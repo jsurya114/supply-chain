@@ -114,3 +114,33 @@ test('hostile text stays a plain string', () => {
   assert.equal(typeof result.newProblems[0].text, 'string')
   assert.ok(result.newProblems[0].text.includes('<img'))
 })
+
+test('an upgrade to a version that was not fully checked does not call its old warning signs or malware fixed (found by review)', () => {
+  const previous = scanOf(checked(), [pkg('x', '1', { flags: [flag('health_abandoned')], malicious: { ids: ['MAL-1'] } })], [vuln('x', '1', 'V1')])
+  for (const notChecked of [{ malware_checked: false, incomplete: true }, { registry_status: 'unavailable', incomplete: true }]) {
+    const result = compareScans(previous, scanOf(checked(), [pkg('x', '2', notChecked)]))
+    const [upgrade] = result.upgrades
+    assert.deepEqual(texts(upgrade.fixed), ['v|x@1|V1']) // vulnerabilities come from a check that always ran
+    assert.ok(result.couldNotCompare.length >= 1)
+    assert.ok(result.couldNotCompare.every((problem) => /new version \(2\) was not fully checked/.test(problem.note)))
+    assert.equal(upgrade.notFullyChecked, true)
+    assert.match(upgradeSentence(upgrade), /The new version was not fully checked/)
+  }
+  // a fully checked new version: everything is fixed, and no warning
+  const clean = compareScans(previous, scanOf(checked(), [pkg('x', '2')]))
+  assert.equal(clean.upgrades[0].fixed.length, 3)
+  assert.equal(clean.couldNotCompare.length, 0)
+  assert.equal(clean.upgrades[0].notFullyChecked, false)
+  assert.doesNotMatch(upgradeSentence(clean.upgrades[0]), /not fully checked/)
+})
+
+test('an upgrade to a not fully checked version with nothing to fix still says so, never just "no problems fixed"', () => {
+  const previous = scanOf(checked(), [pkg('y', '1')])
+  const [upgrade] = compareScans(previous, scanOf(checked(), [pkg('y', '2', { registry_status: 'unavailable', incomplete: true })])).upgrades
+  assert.match(upgradeSentence(upgrade), /^y 1 to 2: no problems fixed\. The new version was not fully checked/)
+})
+
+test('between older scans an upgrade makes no claim about warning signs', () => {
+  const [upgrade] = compareScans(scanOf(old(), [pkg('z', '1', { flags: null })]), scanOf(checked(), [pkg('z', '2', { incomplete: true })])).upgrades
+  assert.equal(upgrade.notFullyChecked, false)
+})
