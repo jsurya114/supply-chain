@@ -6,6 +6,7 @@
 #   warning-sign checks were not run. A report with zero findings still says what was not checked and that a score is an estimate.
 # Text is kept RAW here. The PDF writer cleans every piece of text (escapes) just before printing.
 import re
+from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -128,6 +129,17 @@ def build_fix_command(fix: dict[str, Any]) -> str | None:
     if fix.get("is_direct"):
         return f"npm install {name}@{version}"
     return f"npm pkg set 'overrides[{name}]={version}' && npm install"
+
+
+def format_date(iso_text: str) -> str:
+    """'2026-12-10T09:30:00+00:00' -> '10 Dec 2026, 09:30 UTC'. Text that is not a date is returned unchanged."""
+    try:
+        moment = datetime.fromisoformat(iso_text)
+    except ValueError:
+        return iso_text
+    if moment.tzinfo is None:
+        return moment.strftime("%d %b %Y, %H:%M")
+    return moment.strftime("%d %b %Y, %H:%M UTC") if moment.utcoffset().total_seconds() == 0 else moment.strftime("%d %b %Y, %H:%M %z")
 
 
 def report_file_name(project_name: str | None, scan_id: int) -> str:
@@ -402,7 +414,7 @@ def build_report(scan: dict[str, Any]) -> Report:
         scan_id=scan["id"],
         project_name=str(scan.get("project_name") or scan.get("source") or "Unnamed project"),
         source=str(scan.get("source") or ""),
-        date=str(scan.get("completed_at") or scan.get("created_at") or ""),
+        date=format_date(str(scan.get("completed_at") or scan.get("created_at") or "")),
         score_text=f"{summary['project_score']} ({summary['project_label']})",
         verdict=verdict_lines(summary, groups),
         counts=count_rows(summary, groups, fixes),

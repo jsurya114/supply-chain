@@ -2,6 +2,7 @@
 #   POST   /api/scan          upload package.json or package-lock.json
 #   POST   /api/scan/github   scan a public GitHub repository
 #   GET    /api/scan/{id}     scan status and, once finished, the full result
+#   GET    /api/scan/{id}/report.pdf   the finished scan as a PDF download (owner only)
 #   GET    /api/scans         your scan history, newest first
 #   DELETE /api/scan/{id}     delete one of your scans
 # Both POSTs return a scan id at once; the scan runs in the background and the
@@ -9,7 +10,7 @@
 # Every route needs a login token, and a user can only see their own scans.
 import sqlite3
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
 from app import scan_repository
@@ -26,6 +27,8 @@ from app.ingestion.errors import IngestionError
 from app.ingestion.file_upload import read_uploaded_file
 from app.ingestion.github_fetcher import validate_github_url
 from app.models import User
+from app.pdf_report.pdf_writer import render_pdf
+from app.pdf_report.report_data import build_report, report_file_name
 from app.scan_runner import run_scan
 
 router = APIRouter(prefix="/api")
@@ -95,6 +98,38 @@ def get_scan_result(
     if scan is None:
         raise HTTPException(status_code=404, detail="Scan not found.")
     return scan
+
+
+@router.get("/scan/{scan_id}/report.pdf")
+def download_scan_report(
+    scan_id: int,
+    connection: sqlite3.Connection = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """The finished scan as a PDF file. Someone else's scan gives 404, exactly like one that does not exist.
+
+    A scan that is still running (or failed) has no report yet: 409 with a plain message.
+    """
+    scan = scan_repository.get_scan_owned_by(connection, scan_id, user.id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    try:
+        report = build_report(scan)
+        pdf_bytes = render_pdf(report)
+    except ValueError as error:
+        if scan["status"] != "completed":
+            raise HTTPException(status_code=409, detail="This scan has not finished, so there is no report yet.") from error
+        raise HTTPException(status_code=413, detail="This report is too large to create.") from error
+    file_name = report_file_name(scan.get("project_name"), scan_id)  # letters, digits and dashes only, so the header is safe
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{file_name}"',
+            "Cache-Control": "no-store",  # a private report: do not keep a copy in shared caches
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/scans")
