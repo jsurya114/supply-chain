@@ -117,11 +117,17 @@ test('hostile text stays a plain string', () => {
 
 test('an upgrade to a version that was not fully checked does not call its old warning signs or malware fixed (found by review)', () => {
   const previous = scanOf(checked(), [pkg('x', '1', { flags: [flag('health_abandoned')], malicious: { ids: ['MAL-1'] } })], [vuln('x', '1', 'V1')])
-  for (const notChecked of [{ malware_checked: false, incomplete: true }, { registry_status: 'unavailable', incomplete: true }]) {
+  const cases = [
+    // the malware check did not run: neither the malware report nor the warning sign can be called fixed
+    { notChecked: { malware_checked: false, incomplete: true }, fixed: ['v|x@1|V1'], couldNot: ['m|x@1', 'f|x@1|health_abandoned'] },
+    // only the registry failed: the malware check did run, so a malware report that is gone really is gone
+    { notChecked: { registry_status: 'unavailable', incomplete: true }, fixed: ['v|x@1|V1', 'm|x@1'], couldNot: ['f|x@1|health_abandoned'] },
+  ]
+  for (const { notChecked, fixed, couldNot } of cases) {
     const result = compareScans(previous, scanOf(checked(), [pkg('x', '2', notChecked)]))
     const [upgrade] = result.upgrades
-    assert.deepEqual(texts(upgrade.fixed), ['v|x@1|V1']) // vulnerabilities come from a check that always ran
-    assert.ok(result.couldNotCompare.length >= 1)
+    assert.deepEqual(texts(upgrade.fixed), fixed)
+    assert.deepEqual(texts(result.couldNotCompare), couldNot)
     assert.ok(result.couldNotCompare.every((problem) => /new version \(2\) was not fully checked/.test(problem.note)))
     assert.equal(upgrade.notFullyChecked, true)
     assert.match(upgradeSentence(upgrade), /The new version was not fully checked/)
