@@ -113,11 +113,21 @@ export function scoreText(pkg) {
   return pkg.incomplete && pkg.score === 0 ? '0 (not fully checked)' : String(pkg.score)
 }
 
+// The ONE rule for saying "looking good": the warning-sign checks ran, nothing was left incomplete, and there is no
+// malware and no strong sign. Used by the verdict advice and by the "no vulnerabilities" message, so they never disagree.
+export function canSayLooksGood(summary, groups) {
+  return signalsWereChecked(summary) && (summary.incomplete_packages ?? 0) === 0 && (summary.malware_packages ?? 0) === 0
+    && Boolean(groups) && groups.malware.length + groups.attention.length === 0
+}
+
+// Strong signs exist (malware or "Needs attention"): the verdict should point at the Alerts section.
+export function hasStrongSigns(groups) {
+  return Boolean(groups) && groups.malware.length + groups.attention.length > 0
+}
+
 // What the vulnerability list says when there are none. "Nice work" only if nothing could hide a problem.
 export function noVulnerabilitiesHeading(summary, groups) {
-  const allClear = signalsWereChecked(summary) && (summary.incomplete_packages ?? 0) === 0 && (summary.malware_packages ?? 0) === 0
-    && groups && groups.malware.length + groups.attention.length === 0
-  return allClear ? 'No vulnerabilities found. Nice work.' : 'No known vulnerabilities found.'
+  return canSayLooksGood(summary, groups) ? 'No vulnerabilities found. Nice work.' : 'No known vulnerabilities found.'
 }
 
 // Text from a package can hide or reverse itself with invisible and right-to-left control characters. This shows each

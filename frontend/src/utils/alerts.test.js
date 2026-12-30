@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  advisoryUrl, alertLevel, checkCounts, checksSentence, groupPackages, noVulnerabilitiesHeading, safe, scoreText, signalsWereChecked, suspiciousCounts,
+  advisoryUrl, alertLevel, canSayLooksGood, checkCounts, checksSentence, groupPackages, hasStrongSigns, noVulnerabilitiesHeading, safe, scoreText, signalsWereChecked, suspiciousCounts,
 } from './alerts.js'
 
 const flag = (signal_id) => ({ signal_id, category: 'health', points: 0.2, reason: 'because' })
@@ -131,4 +131,23 @@ test('invisible and right-to-left control characters are shown as visible escape
   assert.equal(safe('plain <b>text</b> é 漢字'), 'plain <b>text</b> é 漢字') // ordinary text is untouched, and never turned into HTML
   assert.equal(safe(null), '')
   assert.equal(safe(42), '42')
+})
+
+test('"looking good" needs the checks run, nothing incomplete, no malware and no strong sign', () => {
+  const clean = groupPackages(checked, [pkg()])
+  assert.equal(canSayLooksGood(checked, clean), true)
+  // a strong flag on a package whose score is still Low
+  const strong = groupPackages(checked, [pkg({ flags: [flag('install_script_dangerous')] })])
+  assert.equal(canSayLooksGood(checked, strong), false)
+  assert.equal(hasStrongSigns(strong), true)
+  // weak flags alone do not block it
+  assert.equal(canSayLooksGood(checked, groupPackages(checked, [pkg({ flags: [flag('health_abandoned')] })])), true)
+  // vulnerable packages with incomplete checks
+  const gaps = { ...checked, incomplete_packages: 2 }
+  assert.equal(canSayLooksGood(gaps, groupPackages(gaps, [pkg({ incomplete: true })])), false)
+  // older scan, malware count, missing groups
+  assert.equal(canSayLooksGood({ signals_checked: false }, null), false)
+  assert.equal(canSayLooksGood({ ...checked, malware_packages: 1 }, clean), false)
+  assert.equal(canSayLooksGood(checked, null), false)
+  assert.equal(hasStrongSigns(null), false)
 })
