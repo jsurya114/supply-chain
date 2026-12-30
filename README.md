@@ -135,24 +135,23 @@ The weights are in `backend/app/config.py`.
 
 ## Test results
 
-Last run on 29 December 2026.
+Last run on 30 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend tests (offline) | 330 passed |
-| Accuracy tests (use the real internet) | 4 passed |
-| Frontend tests (fix commands) | 7 passed |
+| Backend tests (offline) | 910 passed |
+| Accuracy tests (use the real internet) | 7 passed |
+| Frontend tests | 71 passed |
 | Frontend lint and build | clean |
-| Responsive audit: 26 pages and states at 9 widths (320px to 1920px) | 234 of 234 passed |
-| Same pages at 200% browser zoom (simulated) | 78 of 78 passed |
-| Keyboard only: Tab reaches every control with a visible focus ring, on a phone and a laptop | 54 of 54 passed |
 
-Some audit checks are skipped because the state does not exist at that size (the phone menu on a wide screen):
-5 of the 234, 1 of the 78 and 1 of the 54. They count as passed.
+Browser audits (see `frontend/scripts/responsive-check.mjs`): the last **full** runs were made when the alerts page was
+finished (29 December 2026): 315 of 315 checks at 9 widths (320px to 1920px), 105 of 105 at 200% zoom, and 74 of 74 with the
+keyboard only. Every step since (route graph, History trend chart, compare, PDF download) got **targeted** audits at 375, 768
+and 1280px plus keyboard flows, and all passed. A full re-run of the 9-width and 200% zoom audits is planned for final testing.
 
 The responsive audit flags sideways scrolling, anything wider than the screen, touch targets under 44px,
-and text under 16px in phone inputs. The keyboard check also does the whole History job without a mouse:
-delete (with Cancel and Escape), "Show more", and open a scan.
+and text under 16px in phone inputs. The keyboard check also does whole jobs without a mouse: History (delete,
+"Show more", open a scan), alerts, routes, the trend chart and compare, and the PDF download.
 
 ```bash
 cd backend && pytest                        # offline tests
@@ -163,6 +162,14 @@ cd frontend && node scripts/responsive-check.mjs              # needs both serve
 cd frontend && node scripts/responsive-check.mjs --zoom=200
 cd frontend && node scripts/responsive-check.mjs --keyboard
 ```
+
+### Case studies
+
+Four known incidents were replayed through the real scan pipeline, offline, from recorded OSV, npm registry and EPSS answers
+(nothing is installed or run): event-stream, ua-parser-js, a Log4Shell-style npm analogue, and an XZ-style simulation.
+The results include misses (for example, the publisher-change signal did not fire for event-stream 3.3.6, and ua-parser-js
+is shown as an ordinary vulnerability, not confirmed malware). Read `docs/case-studies.md` for the results table, the dates
+of each live run and each `npm audit`, and what the cases do and do not show. Results can change over time.
 
 ### Accuracy compared with `npm audit`
 
@@ -186,8 +193,14 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
 - **npm only.** Python, Java and other ecosystems are not supported. Only the top folder of a repository is read.
 - **Known problems only.** It does not discover new bugs inside code. Brand-new vulnerabilities may be missing.
 - **Scores are estimates**, not proof that a package is safe or unsafe.
-- **No supply chain signals yet** (stage 4): typosquatting, install scripts, obfuscated code and known-malicious
-  packages are not detected. A report with no severity score, such as some malicious-package reports, adds nothing to the score.
+- **Only an OSV `MAL-` report counts as confirmed malware.** The tool classifies by the id type. An advisory titled
+  "Embedded malware" that has a `GHSA-` id (as for the hijacked ua-parser-js versions) is shown as an ordinary
+  vulnerability, not as confirmed malware. See `docs/case-studies.md`.
+- **Checks that need the npm registry cannot run for versions it no longer holds.** Removed malicious versions (event-stream
+  3.3.6, ua-parser-js 0.7.29) have no publisher or install-script facts, so those signals cannot fire. The package is marked
+  "not fully checked", never "clean".
+- **Not a detector of new attacks.** A report with no severity score adds nothing to the score unless it is a `MAL-` report.
+  The case studies are examples, not an accuracy measurement. A simulated takeover pattern (publisher change) scores Low.
 - **Look-alike names are only caught when they are close.** The typosquatting check finds a name that is one letter
   off a popular package (added, removed, changed, or two neighbouring letters swapped) or that differs only by
   dashes, dots or underscores. Look-alikes more than one letter away, and scope tricks (an unscoped copy of a scoped
@@ -210,10 +223,10 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   attacker who publishes twice can make a publisher change look like a normal sequence. Treat the flag as a hint.
 - **Check fix commands before running them.** The command for a nested package forces every copy to the new version,
   which can break things. A fix may also be a big version jump, so test your app afterwards.
-- **No score-trend chart, PDF export or dependency graph yet** (planned for Part 2). The History page lists
-  your scans but does not plot them over time.
-- **Accounts are basic:** no password reset, email verification, "log out everywhere", or limit on login attempts.
-  Add a login limit before hosting it publicly.
+- **Trend and compare group scans by project name only.** Two different projects with the same name are shown
+  together. The PDF report limits very long lists and says how many rows are not shown.
+- **Accounts are basic:** no password reset, email verification or "log out everywhere". Login attempts are limited
+  (5 failures per email and 20 per address in 15 minutes), which can also lock a real user out for a while.
 - **Built for one user or a demo.** Scans run inside the web server and the lookup cache is lost on restart.
 - **Not tested with a screen reader.**
 
@@ -301,6 +314,9 @@ Our code is MIT licensed. The data files below are separate and keep their own l
 
 ## Future scope
 
-Supply chain signals, a score-over-time chart on the History page, dependency graph, PDF export, more ecosystems,
-a command-line tool and CI plugin. Another idea we left out on purpose: reading the code inside each downloaded
-package (static inspection of the package files, never running them) to catch what install-script checks cannot see.
+More ecosystems, a command-line tool and CI plugin. Ideas we left out on purpose:
+
+- Reading the code inside each downloaded package (static inspection of the package files, never running them) to catch
+  what install-script checks cannot see.
+- Treating advisories titled "Embedded malware" or "Malicious package" that have a `GHSA-` id (no `MAL-` id) as "probable
+  malware, review needed". This must never be shown as confirmed malware, and it was not built.
