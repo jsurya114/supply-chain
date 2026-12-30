@@ -246,7 +246,7 @@ docs/screenshots/     the pictures in this file
 | `POST /api/scan` | yes | uploads a file, returns `{scan_id}` at once |
 | `POST /api/scan/github` | yes | scans `{url}`; the downloaded copy is deleted afterwards |
 | `GET /api/scan/{id}` | yes | progress while running, full result when done. A finished scan has, per package: `flags` (warning signs, each with `signal_id`, `category`, `points`, `reason`), `malicious` (confirmed malware report: `ids`, `urls`, `message`, or `null`), `incomplete` and `incomplete_reasons`, `score_parts` (how the score was built), `malware_checked` and `registry_status` (`complete`, `partial`, `unavailable` or `skipped`). The `summary` has `signals_checked`, `malware_packages`, `incomplete_packages`, `unchecked_count`, `skipped_for_time_count`, `unavailable_count` and `partial_count`. For scans made before the supply chain checks existed, all of these are `null` (or `false` for `signals_checked`): "not run", never "clean" |
-| `GET /api/scans` | yes | your scan history, newest first: `?limit=20&offset=0` (limit 1 to 100), returns `{scans, total}` |
+| `GET /api/scans` | yes | your scan history, newest first: `?limit=20&offset=0` (limit 1 to 100), returns `{scans, total}`. Each item has `project_name`, `project_score`, `project_label`, `vulnerable_packages`, `signals_checked`, `malware_packages` and `incomplete_packages` (the last two are `null` for scans made before the supply chain checks, never `0`). The History page draws its trend chart from `?limit=100`, grouping by project name |
 | `DELETE /api/scan/{id}` | yes | deletes one of your scans (204). A scan that is still running gives 409 |
 
 `cd backend && PYTHONPATH=. .venv/bin/python scripts/demo_end_to_end.py` walks through all of these

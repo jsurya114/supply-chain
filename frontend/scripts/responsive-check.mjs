@@ -373,6 +373,50 @@ const TREND_MIXED = NEWEST_FIRST([
   historyScan(9327, { status: 'running', ...noScore }),
 ])
 
+
+// ---------------------------------------------------------------- compare with previous scan (Step 11)
+const comparePackage = (name, version, changes = {}) => ({
+  ...samplePackage('left-pad'), key: `${name}@${version}`, name, version, registry_status: 'complete', incomplete: false, incomplete_reasons: [],
+  malware_checked: true, flags: [], malicious: null, introduced_via: [`${name}@${version}`], is_direct: true, score: 0, label: 'Low', ...changes,
+})
+const compareVuln = (name, version, id) => ({ ...sampleVulnerabilities('lodash')[0], id, aliases: [], cve_ids: [], package_key: `${name}@${version}`, package_name: name, package_version: version })
+const compareSummary = (score, label, changes = {}) => checkedSummary({ project_score: score, project_label: label, total_packages: 5, vulnerable_packages: 2, ...changes })
+
+// PREVIOUS scan of "shop": lodash 4.17.15 with 3 problems, a (stays), b (vulnerability later fixed), c (warning sign, later not checked), d (warning sign, later fixed).
+function previousShop(changes = {}) {
+  return {
+    project_name: 'shop', completed_at: '2026-12-01T10:00:00+00:00', fixes: [],
+    packages: [comparePackage('lodash', '4.17.15'), comparePackage('a', '1.0.0'), comparePackage('b', '1.0.0'),
+      comparePackage('c', '1.0.0', { flags: [flag('health_abandoned', 'health', 0.15, 'No new release for 4 years.')] }),
+      comparePackage('d', '1.0.0', { flags: [flag('health_low_downloads', 'health', 0.2, 'Only 3 downloads a week.')] })],
+    vulnerabilities: [compareVuln('lodash', '4.17.15', 'GHSA-l1'), compareVuln('lodash', '4.17.15', 'GHSA-l2'), compareVuln('lodash', '4.17.15', 'GHSA-l3'),
+      compareVuln('a', '1.0.0', 'GHSA-a1'), compareVuln('b', '1.0.0', 'GHSA-b1')],
+    summary: compareSummary(57, 'Medium'), ...changes,
+  }
+}
+// CURRENT scan: lodash upgraded, a unchanged, b fixed, c not fully checked this time, d fixed, and 13 new problems (to need "Show more").
+function currentShop() {
+  const extra = Array.from({ length: 13 }, (_, index) => comparePackage(`n${index}`, '1.0.0'))
+  return {
+    project_name: 'shop', completed_at: '2026-12-10T10:00:00+00:00', fixes: [],
+    packages: [comparePackage('lodash', '4.17.21'), comparePackage('a', '1.0.0'), comparePackage('b', '1.0.0'),
+      comparePackage('c', '1.0.0', { incomplete: true, registry_status: 'unavailable', incomplete_reasons: ['The registry could not be reached for this package.'] }),
+      comparePackage('d', '1.0.0'), ...extra],
+    vulnerabilities: [compareVuln('a', '1.0.0', 'GHSA-a1'), ...extra.map((pkg, index) => compareVuln(pkg.name, '1.0.0', `GHSA-n${index}`))],
+    summary: compareSummary(62, 'High', { total_packages: 18, vulnerable_packages: 14, incomplete_packages: 1, unavailable_count: 1 }),
+  }
+}
+const COMPARE_HISTORY = [
+  trendScan(9401, 10, 62, { project_name: 'shop', incomplete_packages: 1 }),
+  trendScan(9400, 1, 57, { project_name: 'shop' }),
+]
+async function mockCompare(page, { previous = previousShop(), history = COMPARE_HISTORY } = {}) {
+  await mockHistory(page, history)
+  await mockFinishedScan(page, 9400, previous)
+  await mockFinishedScan(page, 9401, currentShop())
+}
+const openCompare = async (page) => { await page.getByRole('button', { name: /compare with previous scan/i }).click(); await page.getByRole('heading', { name: /compared with the scan of/i }).waitFor() }
+
 // The chart draws its line over about a second and a half; wait so the photo shows the finished chart.
 const settleChart = (page) => page.waitForTimeout(2000)
 
@@ -514,6 +558,20 @@ const PAGES = [
   {
     name: 'history-long-names', path: '/history', needsLogin: true,
     beforeGoto: (page) => mockHistory(page, TRICKY_HISTORY, 45), // 45 in total, so "Show more" appears
+  },
+
+
+  // ---- Compare with previous scan (Step 11)
+  { name: 'results-compare-closed', path: '/scan/9401', needsLogin: true, beforeGoto: (page) => mockCompare(page) },
+  { name: 'results-compare-open', path: '/scan/9401', needsLogin: true, beforeGoto: (page) => mockCompare(page), prepare: openCompare },
+  {
+    name: 'results-compare-first-scan', path: '/scan/9401', needsLogin: true,
+    beforeGoto: (page) => mockCompare(page, { history: [COMPARE_HISTORY[0]] }),
+  },
+  {
+    name: 'results-compare-older-scan', path: '/scan/9401', needsLogin: true,
+    beforeGoto: (page) => mockCompare(page, { previous: previousShop({ packages: previousShop().packages.map((pkg) => ({ ...pkg, flags: null, malicious: null, incomplete: null, registry_status: null, malware_checked: null })), summary: { ...compareSummary(57, 'Medium'), signals_checked: false, malware_packages: null, incomplete_packages: null } }) }),
+    prepare: openCompare,
   },
 
   // ---- Trend chart states (Step 11)
@@ -827,6 +885,64 @@ async function checkRoutesByKeyboard(context) {
   return problems
 }
 
+
+// Step 11 by keyboard: the project picker, the chart (arrow keys), the table toggle, then Compare and "Show more".
+async function checkTrendAndCompareByKeyboard(context) {
+  const page = await context.newPage()
+  const problems = []
+  const tabToWhere = async (test, label) => {
+    for (let press = 0; press < 150; press++) {
+      if (await page.evaluate(test)) return
+      await page.keyboard.press('Tab')
+    }
+    throw new Error(`Tab never reached ${label}`)
+  }
+  try {
+    await mockHistory(page, TREND_SEVERAL)
+    await page.goto(`${APP_URL}/history`)
+    await page.locator('#trend-project').waitFor()
+    await page.waitForTimeout(1800)
+    await tabToWhere(() => document.activeElement.id === 'trend-project', 'the project picker')
+    await page.keyboard.type('b') // typing the first letter picks "blog" (on a Mac, ArrowDown only opens the list)
+    await page.waitForTimeout(300)
+    if ((await page.locator('#trend-project').inputValue()) !== 'blog') problems.push('typing a letter did not change the project')
+    if (!(await page.locator('.trend-chart').count())) problems.push('no chart after changing the project')
+    if (!(await page.getByText('Scans are grouped by project name. Two different projects with the same name are shown together.').count())) problems.push('the grouping note is missing')
+    await tabToWhere(() => !!document.activeElement.closest('.trend-chart'), 'the chart')
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(300)
+    if (!(await page.locator('.trend-tooltip').count())) problems.push('the arrow keys did not show a point of the chart')
+    await tabToWhere(() => document.activeElement.classList.contains('trend-table-toggle'), 'the table button')
+    await page.keyboard.press('Enter')
+    if ((await page.locator('.trend-table tbody tr').count()) !== 2) problems.push('Enter on the table button did not show the 2 rows')
+    if ((await page.locator('.trend-table-toggle').getAttribute('aria-expanded')) !== 'true') problems.push('aria-expanded is not true')
+    if (!(await page.evaluate(() => document.activeElement.classList.contains('trend-table-toggle')))) problems.push('the keyboard left the table button')
+
+    await mockCompare(page)
+    await page.goto(`${APP_URL}/scan/9401`)
+    await page.getByRole('button', { name: /compare with previous scan/i }).waitFor()
+    await tabToWhere(() => document.activeElement !== document.body && /compare with previous scan/i.test(document.activeElement.textContent), 'the Compare button')
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: /compared with the scan of/i }).waitFor()
+    if (!(await page.evaluate(() => document.activeElement.tagName === 'H3'))) problems.push('after Compare the keyboard is not on the result heading')
+    const before = await page.locator('.compare-group', { hasText: 'New (13)' }).locator('.compare-item').count()
+    await tabToWhere(() => document.activeElement !== document.body && /^Show 3 more$/.test(document.activeElement.textContent.trim()), 'Show more')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    const after = await page.locator('.compare-group', { hasText: 'New (13)' }).locator('.compare-item').count()
+    if (after <= before) problems.push('"Show more" did not add items')
+    if (await page.evaluate(() => document.activeElement === document.body)) problems.push('after "Show more" the keyboard fell back to the top of the page')
+    await tabToWhere(() => document.activeElement !== document.body && /Close the comparison/.test(document.activeElement.textContent), 'Close the comparison')
+    await page.keyboard.press('Enter')
+    if (!(await page.getByRole('button', { name: /compare with previous scan/i }).count())) problems.push('closing the comparison did not bring the button back')
+  } catch (error) {
+    problems.push(`${error.message.split('\n')[0]} (script line ${(error.stack.match(/responsive-check\.mjs:(\d+)/) ?? [])[1]})`)
+  } finally {
+    await page.close()
+  }
+  return problems
+}
+
 // ---------------------------------------------------------------- helpers
 
 async function logIn(page) {
@@ -942,6 +1058,9 @@ async function main() {
       const routeProblems = await checkRoutesByKeyboard(member)
       results.push({ page: 'routes-whole-job', screen: viewport.label, problems: routeProblems })
       console.log(`${routeProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  routes-whole-job`)
+      const trendProblems = await checkTrendAndCompareByKeyboard(member)
+      results.push({ page: 'trend-compare-whole-job', screen: viewport.label, problems: trendProblems })
+      console.log(`${trendProblems.length === 0 ? 'ok  ' : 'FAIL'}  ${viewport.label.padStart(4)}  trend-compare-whole-job`)
     }
     await stranger.close()
     await member.close()

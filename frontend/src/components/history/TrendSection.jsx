@@ -113,7 +113,7 @@ export default function TrendSection() {
         </>
       )}
 
-      {leftOut > 0 && <p className="small muted">{leftOut} {leftOut === 1 ? 'scan' : 'scans'} that failed or are still running {leftOut === 1 ? 'is' : 'are'} not in the chart.</p>}
+      {leftOut > 0 && <p className="small muted">{leftOut} {leftOut === 1 ? 'scan' : 'scans'} not finished (failed or still running) {leftOut === 1 ? 'is' : 'are'} left out of the chart.</p>}
       {data.total > MAX_SCANS && <p className="small muted">Showing your latest {MAX_SCANS} scans.</p>}
     </Card>
   )
