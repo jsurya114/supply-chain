@@ -26,8 +26,8 @@ would let 100 clean packages hide one critical package.
 0 to 29 Low, 30 to 59 Medium, 60 to 79 High, 80 to 100 Critical. They are risk estimates, not proof that a package is safe or unsafe.
 
 **6. Why no machine learning?**
-We have no trustworthy labelled data of attacks to train on, and a teacher or user must be able to ask "why this number?" and get
-an answer. A rule like "worst CVSS and highest EPSS" can be read and checked; a trained model could not be explained the same way.
+Rules are free to run: there is no paid service or model, only public data sources. They also need no training data. Every score
+comes with a plain-English breakdown of where each point came from, which the user can read in the results.
 
 **7. What is OSV?**
 OSV.dev is a free public database of vulnerabilities in open-source packages, with a web API. We ask it which advisories affect
