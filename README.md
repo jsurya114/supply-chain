@@ -12,7 +12,9 @@ Think of it as a food-safety inspector for software. An app is a dish made of hu
 - Finds every dependency, including the ones your dependencies bring in.
 - Checks each one against public vulnerability data ([OSV.dev](https://osv.dev) and [FIRST.org EPSS](https://www.first.org/epss/)).
 - Shows a risk score, the list of problems, and copyable commands that fix them.
-- Keeps a history of your scans, so you can open an old report again or delete it.
+- Looks for confirmed malware reports and for warning signs (look-alike names, dangerous install-script patterns, package health). Warning signs are hints, not proof.
+- Keeps a history of your scans with a score-over-time chart, lets you compare a scan with the previous one, and exports a scan as a PDF.
+- Shows the shortest route from your project to each risky package.
 - Works on phones, tablets and desktops, and with a keyboard only.
 
 No machine learning: every score comes from a simple rule you can read below.
@@ -84,6 +86,12 @@ Then sign in with `test@example.com` / `test-password-123`. This is for your own
 Drop `sample-project/package-lock.json` onto the New scan page. It is a deliberately outdated project,
 so you will see plenty of results.
 
+## More documents
+
+- `docs/case-studies.md`: four known incidents replayed through the tool, with the misses.
+- `docs/final-report-outline.md`: chapter plan for the college report, with the real test numbers.
+- `docs/viva-questions.md`: likely viva questions with short honest answers, and a table of where each feature is in the code.
+
 ## How it works
 
 A scan passes through six stages, like an assembly line. Each stage takes the output of the one before.
@@ -93,9 +101,9 @@ A scan passes through six stages, like an assembly line. Each stage takes the ou
 | 1 | **Ingestion** | Reads the uploaded file, or makes a shallow copy of the GitHub repository. Rejects bad input. | `app/ingestion/` |
 | 2 | **Dependency resolution** | Lists every direct and nested package with its exact version. With only a `package.json`, npm builds the lockfile first. | `app/parsing/` |
 | 3 | **Vulnerability matching** | Asks OSV.dev for known vulnerabilities (severity and fixed version), and EPSS for how likely each is to be exploited. | `app/vulnerabilities/` |
-| 4 | **Supply chain signals** | Look-alike package names, risky install scripts and similar warning signs. **Not built yet (Part 2).** | `app/signals/` |
+| 4 | **Supply chain checks** | Looks for confirmed malware reports (OSV `MAL-` ids) and reads npm registry facts to raise warning signs: look-alike names, dangerous install-script patterns and package health. | `app/malicious/`, `app/npm_registry/`, `app/signals/`, `app/typosquat/` |
 | 5 | **Risk scoring** | Scores each package and the whole project, then ranks the fixes. | `app/scoring/` |
-| 6 | **Reporting** | Saves the result in the database and shows it on the dashboard. | `app/scan_repository.py`, `frontend/` |
+| 6 | **Reporting** | Saves the result in the database, shows it on the dashboard (alerts, routes, history trend, compare) and can export a PDF. | `app/scan_repository.py`, `app/pdf_report/`, `frontend/` |
 
 Scans run in the background. The page asks for progress every 1.5 seconds.
 
@@ -135,30 +143,39 @@ The weights are in `backend/app/config.py`.
 
 ## Test results
 
-Last run on 30 December 2026.
+Every number below comes from a run that was actually made. Dates are UTC.
 
-| Check | Result |
-|---|---|
-| Backend tests (offline) | 910 passed |
-| Accuracy tests (use the real internet) | 7 passed |
-| Frontend tests | 71 passed |
-| Frontend lint and build | clean |
+| Check | Result | Run on |
+|---|---|---|
+| Backend tests (offline) | 910 passed | 30 December 2026 |
+| Accuracy tests (use the real internet) | 7 passed | 30 December 2026 |
+| Frontend tests | 71 passed | 30 December 2026 |
+| Frontend lint (oxlint) and build | clean, build succeeded | 30 December 2026 |
+| Responsive audit, 9 widths (320px to 1920px), first full run | 432 of 441 passed (5 skipped), 9 could not run (see below) | 30 December 2026 |
+| Same pages at 200% browser zoom (simulated), first full run | 144 of 147 passed (1 skipped), 3 could not run | 30 December 2026 |
+| Keyboard only, first full run | 106 of 108 passed (1 skipped), 2 could not run | 30 December 2026 |
+| `results-show-more` page, re-run after an audit-script fix | 9 of 9 at 9 widths, 3 of 3 at 200% zoom, 12 of 12 keyboard | 30 December 2026 |
 
-Browser audits (see `frontend/scripts/responsive-check.mjs`): the last **full** runs were made when the alerts page was
-finished (29 December 2026): 315 of 315 checks at 9 widths (320px to 1920px), 105 of 105 at 200% zoom, and 74 of 74 with the
-keyboard only. Every step since (route graph, History trend chart, compare, PDF download) got **targeted** audits at 375, 768
-and 1280px plus keyboard flows, and all passed. A full re-run of the 9-width and 200% zoom audits is planned for final testing.
+The "could not run" checks were all on one page, `results-show-more`. The results page has several "Show N more" buttons,
+and the audit script could not tell which to click. That was a mistake in the audit script, not in the app, and the
+script was fixed (the check itself was not changed). Only that page was re-run.
 
-The responsive audit flags sideways scrolling, anything wider than the screen, touch targets under 44px,
-and text under 16px in phone inputs. The keyboard check also does whole jobs without a mouse: History (delete,
+**The audits were run on 30 December 2026 (numbers above) and were not re-run after this date.** Changes made later
+are covered by the backend and frontend tests, not by the audits.
+
+Some audit checks are skipped because the state does not exist at that size (the phone menu on a wide screen).
+They count as passed. The audits flag sideways scrolling, anything wider than the screen, touch targets under 44px,
+and text under 16px in phone inputs. The keyboard run also does whole jobs without a mouse: History (delete,
 "Show more", open a scan), alerts, routes, the trend chart and compare, and the PDF download.
+
+There is no type checker in this project (the frontend is plain JavaScript and the backend has no mypy). Backend code has type hints, but nothing checks them.
 
 ```bash
 cd backend && pytest                        # offline tests
-cd backend && pytest -m live -s             # accuracy tests
+cd backend && pytest -m live -s             # accuracy tests (need the internet)
 
 cd frontend && npm test && npm run lint && npm run build
-cd frontend && node scripts/responsive-check.mjs              # needs both servers running and Google Chrome
+cd frontend && node scripts/responsive-check.mjs              # the audit; needs both servers running and Google Chrome
 cd frontend && node scripts/responsive-check.mjs --zoom=200
 cd frontend && node scripts/responsive-check.mjs --keyboard
 ```
@@ -190,7 +207,10 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
 
 ## Limitations
 
-- **npm only.** Python, Java and other ecosystems are not supported. Only the top folder of a repository is read.
+- **npm only.** Python, Java and other ecosystems are not supported. Only the `package.json` and `package-lock.json` in the top
+  folder of a repository are read. Only public GitHub repositories can be scanned.
+- **The code inside packages is never read.** Looking inside each downloaded package (a planned step) was skipped; see Future scope.
+  Only registry facts, install-script text and OSV reports are used.
 - **Known problems only.** It does not discover new bugs inside code. Brand-new vulnerabilities may be missing.
 - **Scores are estimates**, not proof that a package is safe or unsafe.
 - **Only an OSV `MAL-` report counts as confirmed malware.** The tool classifies by the id type. An advisory titled
@@ -229,22 +249,33 @@ Reproduce with `cd backend && PYTHONPATH=. .venv/bin/python scripts/compare_with
   (5 failures per email and 20 per address in 15 minutes), which can also lock a real user out for a while.
 - **Built for one user or a demo.** Scans run inside the web server and the lookup cache is lost on restart.
 - **Not tested with a screen reader.**
+- **Browsers:** the audits ran in Google Chrome only. Firefox and Safari were not audited.
+- **Responsiveness was audited on 30 December 2026 and not re-checked after later changes.**
+- **No type checker** was run on the code (see Test results).
+- **Live results change over time.** OSV, EPSS and the npm registry are live services. The same lockfile can give a different
+  result on another day, and the live accuracy tests depend on the internet.
 
 ## Project layout
 
 ```
 backend/              FastAPI app, SQLite, pytest tests
-  app/auth/             register, login, tokens
+  app/auth/             register, login, tokens, login limiting
   app/ingestion/        file upload checks, GitHub clone
   app/parsing/          package.json and package-lock.json readers, dependency tree
   app/vulnerabilities/  OSV and EPSS clients, cache, CVSS maths
-  app/scoring/          risk formula, fix ranking
-  scripts/              npm audit comparison, end-to-end demo
+  app/malicious/        confirmed malware reports (OSV MAL- ids)
+  app/npm_registry/     npm registry facts (publisher, age, downloads, install scripts)
+  app/typosquat/        look-alike name matching
+  app/signals/          warning signs (install scripts, health, look-alike names)
+  app/scoring/          risk formula, project score, fix ranking, routes
+  app/pdf_report/       PDF export (ReportLab)
+  scripts/              npm audit comparison, end-to-end demo, case-study recorder
+  tests/                offline tests; case_study_fixtures/ holds lockfiles only (DO NOT INSTALL)
 frontend/             React (Vite): Login, Register, New Scan, Results, History
   src/styles/theme.css  every colour, font and spacing value
-  scripts/              responsive, zoom and keyboard audit
+  scripts/              responsive, zoom and keyboard audit (not re-run after 30 Dec 2026)
 sample-project/       outdated npm project used for demos and accuracy tests
-docs/screenshots/     the pictures in this file
+docs/                 case-studies.md, final-report-outline.md, viva-questions.md, screenshots/
 ```
 
 ## API
