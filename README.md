@@ -43,6 +43,9 @@ The others are real results.
 ## Setup
 
 You need **Python 3.11+**, **Node 20.19+ or 22.12+**, **npm** and **git**.
+The setup below was followed from a fresh clone on macOS with Python 3.15.2, Node 22.22.3 and npm 10.9.8 (31 December 2026).
+Other versions in the ranges above were not tried. npm is also needed at run time: when you scan only a `package.json`, the
+server asks npm to build the lockfile. On Windows, activate the virtual environment with `.venv\Scripts\activate` instead of `source`.
 
 ### 1. Backend
 
@@ -57,6 +60,7 @@ uvicorn app.main:app --reload                               # API docs: http://1
 ```
 
 The server will not start until `JWT_SECRET_KEY` is set (at least 32 characters).
+The database file `supply_chain.db` is created in `backend/` the first time the server starts. `.env` and `*.db` are never committed.
 
 ### 2. Frontend (in a second terminal)
 
@@ -171,6 +175,7 @@ and text under 16px in phone inputs. The keyboard run also does whole jobs witho
 There is no type checker in this project (the frontend is plain JavaScript and the backend has no mypy). Backend code has type hints, but nothing checks them.
 
 ```bash
+# the backend commands need the virtual environment active: cd backend && source .venv/bin/activate
 cd backend && pytest                        # offline tests
 cd backend && pytest -m live -s             # accuracy tests (need the internet)
 
